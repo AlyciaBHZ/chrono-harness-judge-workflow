@@ -86,16 +86,30 @@ impl QueryFacts {
         let other = extra
             .as_object_mut()
             .ok_or("E_GIT_FACTS: unbound registration reader")?;
-        let Some(Value::Array(local)) = header.remove("processes") else {
-            return Err("E_GIT_FACTS: invalid workflow processes".into());
+        let local_count = match header.remove("processes") {
+            Some(Value::Array(records)) => Some(records.len()),
+            _ => None,
         };
-        let Some(Value::Array(processes)) = other.remove("processes") else {
-            return Err("E_GIT_FACTS: invalid registration processes".into());
+        let external = match other.remove("processes") {
+            Some(Value::Array(records)) => Some(records),
+            _ => None,
         };
-        if header != other {
-            return Err("E_GIT_FACTS: workflow and registration bindings differ".into());
-        }
-        self.0.push((local.len(), processes));
+        use crate::verified_evidence::{GitFactBindingError, registration_processes};
+        let binding =
+            registration_processes(local_count, external, header == other).map_err(|error| {
+                match error {
+                    GitFactBindingError::LocalProcesses => {
+                        "E_GIT_FACTS: invalid workflow processes"
+                    }
+                    GitFactBindingError::RegistrationProcesses => {
+                        "E_GIT_FACTS: invalid registration processes"
+                    }
+                    GitFactBindingError::DifferentBinding => {
+                        "E_GIT_FACTS: workflow and registration bindings differ"
+                    }
+                }
+            })?;
+        self.0.push(binding);
         Ok(())
     }
 

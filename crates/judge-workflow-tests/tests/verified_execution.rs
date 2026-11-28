@@ -248,6 +248,12 @@ fn all_false_execution_facts_are_rejected() {
 }
 
 #[cfg_attr(not(verus_keep_ghost), test)]
+fn admission_preserves_the_request_or_the_runner_error() {
+    expect(matches!(policy::admitted_request(43u8, Ok::<(), u8>(())), Ok(43)));
+    expect(matches!(policy::admitted_request(43u8, Err(19u8)), Err(19)));
+}
+
+#[cfg_attr(not(verus_keep_ghost), test)]
 fn unit_contribution_takes_priority_over_either_global_path() {
     use policy::{GlobalMode, VerdictMode, verdict_mode};
     expect(matches!(verdict_mode(Some(1u8), true, true), VerdictMode::Contribution(1)));
