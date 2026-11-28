@@ -48,6 +48,19 @@ fn declared_tool_and_expanded_arguments_must_both_match() {
     expect(!policy::admit_method("bash", "bash", false));
 }
 
+#[cfg_attr(not(verus_keep_ghost), test)]
+fn git_fact_binding_rejects_bad_inputs_in_order() {
+    use policy::{GitFactBindingError, registration_processes};
+    let missing_local = registration_processes(None, None::<u8>, false);
+    let missing_registration = registration_processes(Some(9), None::<u8>, false);
+    let mismatch = registration_processes(Some(9), Some(42u8), false);
+    let matching = registration_processes(Some(9), Some(42u8), true);
+    expect(matches!(missing_local, Err(GitFactBindingError::LocalProcesses)));
+    expect(matches!(missing_registration, Err(GitFactBindingError::RegistrationProcesses)));
+    expect(matches!(mismatch, Err(GitFactBindingError::DifferentBinding)));
+    expect(matches!(matching, Ok((9, 42))));
+}
+
 #[cfg(verus_keep_ghost)]
 fn replay_needs_confirmation_and_keeps_local_process_boundaries() {
     expect(policy::registration::admit_replay(false, None));

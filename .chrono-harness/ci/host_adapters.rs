@@ -3,9 +3,34 @@
 #[cfg(not(verus_keep_ghost))]
 use vstd::prelude::verus;
 #[cfg(verus_keep_ghost)]
-use vstd::prelude::*;
+use vstd::{prelude::*, vpanic as panic};
+
+#[path = "setup_retention.rs"]
+mod setup_retention;
 
 verus! {
+#[cfg_attr(not(verus_keep_ghost), test)]
+fn retention_initializer_distinguishes_absent_files_and_other_entries() {
+    use setup_retention::{PolicyAction, policy_action, publication_accepted};
+    let missing = policy_action(None);
+    let present = policy_action(Some(true));
+    let other = policy_action(Some(false));
+    expect_retention(matches!(missing, PolicyAction::Initialize));
+    expect_retention(matches!(present, PolicyAction::Preserve));
+    expect_retention(matches!(other, PolicyAction::Reject));
+    expect_retention(publication_accepted(true, None));
+    expect_retention(publication_accepted(false, Some(present)));
+    expect_retention(!publication_accepted(false, Some(other)));
+    expect_retention(!publication_accepted(false, Some(missing)));
+    expect_retention(!publication_accepted(false, None));
+}
+
+fn expect_retention(actual: bool)
+    requires actual,
+{
+    if !actual { panic!(); }
+}
+
 /// A mise setup installs tools first and refreshes the rules only when selected.
 pub fn setup_sequence(commands: &[String], instructions: bool) -> (accepted: bool)
     ensures accepted == (commands.len() == (if instructions { 3usize } else { 2usize })

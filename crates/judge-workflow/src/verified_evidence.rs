@@ -115,6 +115,39 @@ pub fn admit_record(
 }
 
 
+#[derive(PartialEq, Eq)]
+pub enum GitFactBindingError {
+    LocalProcesses,
+    RegistrationProcesses,
+    DifferentBinding,
+}
+
+/// Bind the two observation headers before accepting any registration processes.
+pub fn registration_processes<T>(
+    local_count: Option<usize>,
+    registration: Option<T>,
+    headers_match: bool,
+) -> (result: Result<(usize, T), GitFactBindingError>)
+    ensures result == match (local_count, registration) {
+        (None, _) => Err(GitFactBindingError::LocalProcesses),
+        (Some(_), None) => Err(GitFactBindingError::RegistrationProcesses),
+        (Some(position), Some(records)) => if headers_match {
+            Ok((position, records))
+        } else {
+            Err(GitFactBindingError::DifferentBinding)
+        },
+    },
+{
+    match (local_count, registration) {
+        (None, _) => Err(GitFactBindingError::LocalProcesses),
+        (Some(_), None) => Err(GitFactBindingError::RegistrationProcesses),
+        (Some(position), Some(records)) => {
+            if headers_match { Ok((position, records)) }
+            else { Err(GitFactBindingError::DifferentBinding) }
+        }
+    }
+}
+
 /// Preserve the selected identity on either outcome. The caller reads and
 /// hashes only this entry, so a rejected entry cannot fall through to another.
 pub fn bind_digest<T>(selected: T, actual: &str, expected: &str) -> (result: Result<T, T>)

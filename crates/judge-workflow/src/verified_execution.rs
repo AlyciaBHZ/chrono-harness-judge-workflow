@@ -52,6 +52,19 @@ pub fn verdict_mode<T>(
     }
 }
 
+/// Reject an invalid seal before evaluating any workflow evidence.
+pub fn admitted_request<T, E>(request: T, admission: Result<(), E>) -> (result: Result<T, E>)
+    ensures result == match admission {
+        Ok(()) => Ok(request),
+        Err(error) => Err(error),
+    },
+{
+    match admission {
+        Ok(()) => Ok(request),
+        Err(error) => Err(error),
+    }
+}
+
 pub fn admit_contribution(scope_matches: bool, has_completion: bool) -> (admitted: bool)
     ensures admitted == (scope_matches && !has_completion),
 {

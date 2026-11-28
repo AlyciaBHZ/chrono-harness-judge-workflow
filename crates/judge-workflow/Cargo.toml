@@ -1,6 +1,6 @@
 [package]
 name = "chrono-judge-workflow"
-version = "0.1.9"
+version = "0.1.10"
 edition = "2024"
 publish = false
 
@@ -13,6 +13,10 @@ name = "chrono-judge-workflow"
 path = "src/main.rs"
 test = false
 bench = false
+
+[[example]]
+name = "setup_retention"
+path = "../../.chrono-harness/ci/setup_retention.rs"
 
 [dependencies]
 hex = "0.4"

@@ -86,10 +86,10 @@ pub fn evaluate_original(
     } = serde_json::from_reader(input).map_err(|e| e.to_string())?;
     let mut outputs = serde_json::Map::new();
     let run = || -> Result<Value, String> {
-        admission?;
-        let reader = facts::Reader::for_request(&request)?;
+        let accepted = verified_execution::admitted_request(&request, admission)?;
+        let reader = facts::Reader::for_request(accepted)?;
         let mut queries = registration::QueryFacts::default();
-        let result = evaluate(&request, &reader, &mut queries);
+        let result = evaluate(accepted, &reader, &mut queries);
         if reader.bound {
             outputs.insert("git_facts".into(), queries.finish(&reader)?);
         }
