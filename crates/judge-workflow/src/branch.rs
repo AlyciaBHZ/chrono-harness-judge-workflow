@@ -16,7 +16,7 @@ pub fn required_text(value: Option<&str>) -> (field: Option<&str>)
 #[cfg(not(verus_keep_ghost))]
 use crate::facts;
 #[cfg(not(verus_keep_ghost))]
-use crate::verified_branch::{self, SourceKind};
+use crate::verified_branch::{self, ObservationFailure, SourceKind};
 #[cfg(not(verus_keep_ghost))]
 use serde_json::{Value, json};
 #[cfg(not(verus_keep_ghost))]
@@ -40,6 +40,24 @@ fn moment(v: &Value, k: &str) -> Result<OffsetDateTime, String> {
 /// The caller supplies the observation; this predicate never reads a clock.
 #[cfg(not(verus_keep_ghost))]
 pub fn observation_age(ctx: &Value, w: &Value) -> Result<time::Duration, String> {
+    observed_age(ctx, w).map_err(|failure| failure.message)
+}
+#[cfg(not(verus_keep_ghost))]
+struct AgeFailure {
+    reason: ObservationFailure,
+    message: String,
+}
+#[cfg(not(verus_keep_ghost))]
+impl From<String> for AgeFailure {
+    fn from(message: String) -> Self {
+        Self {
+            reason: ObservationFailure::Invalid,
+            message,
+        }
+    }
+}
+#[cfg(not(verus_keep_ghost))]
+fn observed_age(ctx: &Value, w: &Value) -> Result<time::Duration, AgeFailure> {
     age_at(ctx, w, moment(ctx, "observed_at")?)
 }
 /// Check the local context producer's original timestamps with the same policy as the judge.
@@ -47,19 +65,17 @@ pub fn observation_age(ctx: &Value, w: &Value) -> Result<time::Duration, String>
 pub fn check_observation_age(input: impl std::io::Read) -> Result<(), (u8, String)> {
     let request: Value = serde_json::from_reader(input).map_err(|error| {
         (
-            2,
+            verified_branch::observation_exit(ObservationFailure::Invalid),
             format!("E_BRANCH_CONTEXT: invalid observation request: {error}"),
         )
     })?;
-    observation_age(&request["context"], &request["workflow"])
+    observed_age(&request["context"], &request["workflow"])
         .map(|_| ())
-        .map_err(|message| {
-            let code = if message.starts_with("E_BRANCH_STALE:") {
-                1
-            } else {
-                2
-            };
-            (code, message)
+        .map_err(|failure| {
+            (
+                verified_branch::observation_exit(failure.reason),
+                failure.message,
+            )
         })
 }
 /// Admission can observe now without changing the original common context.
@@ -79,10 +95,10 @@ pub fn current_observation_age(
     if !verified_branch::current_observation_allowed(nanos, original.unix_timestamp_nanos()) {
         return Err("E_BRANCH_CONTEXT: current observation precedes original production".into());
     }
-    age_at(ctx, w, current)
+    age_at(ctx, w, current).map_err(|failure| failure.message)
 }
 #[cfg(not(verus_keep_ghost))]
-fn age_at(ctx: &Value, w: &Value, observed: OffsetDateTime) -> Result<time::Duration, String> {
+fn age_at(ctx: &Value, w: &Value, observed: OffsetDateTime) -> Result<time::Duration, AgeFailure> {
     let age = observed - moment(ctx, "branch_started_at")?;
     let age_ns = verified_branch::checked_age_ns(age.whole_nanoseconds()).map_err(|reason| {
         match reason {
@@ -96,7 +112,7 @@ fn age_at(ctx: &Value, w: &Value, observed: OffsetDateTime) -> Result<time::Dura
     let hours = w["staleness"]["max_age_hours"]
         .as_f64()
         .filter(|v| v.is_finite() && *v >= 0.0)
-        .ok_or("E_BRANCH_CONTEXT: invalid age threshold")?;
+        .ok_or_else(|| "E_BRANCH_CONTEXT: invalid age threshold".to_string())?;
     let threshold_ns = hours * 3_600_000_000_000.0;
     // The JSON number is an external input. Normalize it once at the adapter
     // boundary; the admission decision itself is the proved Verus predicate.
@@ -106,7 +122,10 @@ fn age_at(ctx: &Value, w: &Value, observed: OffsetDateTime) -> Result<time::Dura
         threshold_ns as u64
     };
     if !verified_branch::age_within_limit(age_ns, max_age_ns) {
-        return Err(format!("E_BRANCH_STALE: age_ns={}", age_ns));
+        return Err(AgeFailure {
+            reason: ObservationFailure::Stale,
+            message: format!("E_BRANCH_STALE: age_ns={}", age_ns),
+        });
     }
     Ok(age)
 }
@@ -132,7 +151,7 @@ pub fn with_reader(
             .verify_oid(oid)
             .map_err(|e| format!("E_HISTORY_MISSING: {e}"))?;
     }
-    if ctx["base"] != dev {
+    if !verified_branch::context_field_matches(ctx["base"].as_str(), dev) {
         return Err("E_BRANCH_CONTEXT: base/dev mismatch".into());
     }
     let source = text(ctx, "branch_ref")?;
