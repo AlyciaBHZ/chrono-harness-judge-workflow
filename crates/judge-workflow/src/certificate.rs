@@ -1,5 +1,6 @@
 //! Producer branch metadata shared by the integration writer and delivery reader.
 #![allow(unexpected_cfgs)]
+use vstd::contrib::exec_spec::ExecSpecSeqIsPrefixOf;
 #[cfg(not(verus_keep_ghost))]
 use vstd::prelude::verus;
 #[cfg(verus_keep_ghost)]
@@ -13,7 +14,26 @@ pub fn producer_fields() -> (fields: [&'static str; 4])
 {
     ["branch_ref", "fork_point", "branch_started_at", "observed_at"]
 }
+
+pub open spec fn is_state_path(path: Seq<u8>) -> bool {
+    ".chrono-harness/state/".spec_bytes().is_prefix_of(path)
 }
+
+pub fn state_path(path: &str) -> (within: bool)
+    ensures within == is_state_path(path.spec_bytes()),
+{
+    let prefix = ".chrono-harness/state/".as_bytes();
+    let bytes = path.as_bytes();
+    proof {
+        assert(prefix.deep_view() =~= prefix@);
+        assert(bytes.deep_view() =~= bytes@);
+    }
+    prefix.exec_is_prefix_of(bytes)
+}
+}
+
+#[cfg(verus_keep_ghost)]
+use vstd::string::StringSliceAdditionalSpecFns;
 
 #[cfg(not(verus_keep_ghost))]
 use crate::projects::{self, ProjectEvidence};
@@ -34,7 +54,7 @@ fn location(req: &Request, r: &Registry) -> Result<std::path::PathBuf, String> {
     let path = r.workflow["integration"]["evidence"]
         .as_str()
         .ok_or("E_INTEGRATION_BINDING: evidence path")?;
-    if !path.starts_with(".chrono-harness/state/") {
+    if !state_path(path) {
         return Err("E_INTEGRATION_BINDING: evidence must be in state".into());
     }
     req.artifact(value!({"operation":"checked-path","path":path}))
@@ -68,7 +88,7 @@ pub fn produce(
 ) -> Result<Value, String> {
     let report = req.observations["report_path"]
         .as_str()
-        .filter(|p| p.starts_with(".chrono-harness/state/"))
+        .filter(|p| state_path(p))
         .ok_or("E_WORKFLOW_EVIDENCE: retained runner report path missing")?;
     binding["schema_version"] = 1.into();
     binding["status"] = "passed".into();
@@ -227,7 +247,7 @@ pub fn consume(
         }
         let report_path = producer["report_path"]
             .as_str()
-            .filter(|p| p.starts_with(".chrono-harness/state/"))
+            .filter(|p| state_path(p))
             .ok_or("retained report path")?;
         let physical:String=req.artifact(value!({"operation":"resolve-original","original":{"path":report_path,"sha256":""},"transport":null}))?;
         let report_file: std::path::PathBuf =

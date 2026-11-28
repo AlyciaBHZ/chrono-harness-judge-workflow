@@ -19,6 +19,60 @@ pub mod workflow;
 
 verus! {
 
+pub enum VerdictMode<T> {
+    Contribution(T),
+    Global(GlobalMode),
+}
+
+pub enum GlobalMode {
+    Integration,
+    Delivery,
+    Ordinary,
+}
+
+/// A scoped unit contributes only. Global integration takes precedence over
+/// the delivery obligation, which applies to explicit delivery runs.
+pub fn verdict_mode<T>(
+    unit: Option<T>,
+    run: bool,
+    integration_required: bool,
+) -> (mode: VerdictMode<T>)
+    ensures mode == match unit {
+        Some(unit) => VerdictMode::Contribution(unit),
+        None => VerdictMode::Global(if run { GlobalMode::Integration }
+                else if integration_required { GlobalMode::Delivery }
+                else { GlobalMode::Ordinary }),
+    },
+{
+    match unit {
+        Some(unit) => VerdictMode::Contribution(unit),
+        None => VerdictMode::Global(if run { GlobalMode::Integration }
+                else if integration_required { GlobalMode::Delivery }
+                else { GlobalMode::Ordinary }),
+    }
+}
+
+pub fn admit_contribution(scope_matches: bool, has_completion: bool) -> (admitted: bool)
+    ensures admitted == (scope_matches && !has_completion),
+{
+    scope_matches && !has_completion
+}
+
+/// The route query must name the plan and account for every operation.
+pub fn admit_receipt_reply(
+    plan_matches: bool, returned: usize, planned: usize, all_present: bool,
+) -> (admitted: bool)
+    ensures admitted == (plan_matches && returned == planned && all_present),
+{
+    plan_matches && returned == planned && all_present
+}
+
+pub fn admit_operation(has_error: bool, passed: bool) -> (admitted: bool)
+    ensures admitted == (!has_error && passed),
+{
+    !has_error && passed
+}
+
 /// A collected execution is admissible only when every identity and shape
 /// fact checked by the Rust adapter is present.
 pub open spec fn collected_admissible(

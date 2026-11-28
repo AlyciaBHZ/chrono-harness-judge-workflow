@@ -8,6 +8,8 @@ mod policy;
 use vstd::prelude::verus;
 #[cfg(verus_keep_ghost)]
 use vstd::prelude::*;
+#[cfg(verus_keep_ghost)]
+use vstd::vpanic as panic;
 
 #[cfg(verus_keep_ghost)]
 #[path = "installed_judge.rs"]
@@ -17,6 +19,46 @@ mod installed;
 use policy::evidence::{InputIdentity, input_identity};
 
 verus! {
+fn expect(condition: bool) requires condition {
+    if !condition { panic!(); }
+}
+
+#[cfg_attr(not(verus_keep_ghost), test)]
+fn impact_and_route_plan_must_match_the_actual_request() {
+    let impact = Some("chrono-filemap-impact/v6");
+    let selection = Some("chrono-workflow-selection/v1");
+    expect(policy::admit_impact(impact, true, selection));
+    expect(!policy::admit_impact(None, true, selection));
+    expect(!policy::admit_impact(impact, false, selection));
+    expect(!policy::admit_impact(impact, true, None));
+    expect(policy::admit_plan_binding(true, true));
+    expect(!policy::admit_plan_binding(false, true));
+    expect(!policy::admit_plan_binding(true, false));
+}
+
+#[cfg_attr(not(verus_keep_ghost), test)]
+fn declared_tool_and_expanded_arguments_must_both_match() {
+    proof {
+        reveal_strlit("bash");
+        reveal_strlit("cargo");
+        assert("bash"@[0] != "cargo"@[0]);
+    }
+    expect(policy::admit_method("bash", "bash", true));
+    expect(!policy::admit_method("cargo", "bash", true));
+    expect(!policy::admit_method("bash", "bash", false));
+}
+
+#[cfg(verus_keep_ghost)]
+fn replay_needs_confirmation_and_keeps_local_process_boundaries() {
+    expect(policy::registration::admit_replay(false, None));
+    expect(policy::registration::admit_replay(true, Some(true)));
+    expect(!policy::registration::admit_replay(true, None));
+    expect(!policy::registration::admit_replay(true, Some(false)));
+    expect(policy::registration::splice_position(0, 0));
+    expect(policy::registration::splice_position(3, 3));
+    expect(!policy::registration::splice_position(4, 3));
+}
+
 #[cfg(verus_keep_ghost)]
 fn effective_input_markers_select_only_their_own_digest() {
     let mode = input_identity(false,false);

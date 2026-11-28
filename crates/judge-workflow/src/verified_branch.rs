@@ -1,5 +1,6 @@
 //! Branch source-kind admission is a proved workflow policy.
 #![allow(unexpected_cfgs)]
+use vstd::contrib::exec_spec::ExecSpecEq;
 #[cfg(not(verus_keep_ghost))]
 use vstd::prelude::verus;
 #[cfg(verus_keep_ghost)]
@@ -10,6 +11,47 @@ use vstd::prelude::*;
 pub mod branch;
 
 verus! {
+
+pub open spec fn same_field(actual: Option<&str>, expected: &str) -> bool {
+    actual.is_some() && actual.unwrap()@ == expected@
+}
+
+pub fn context_field_matches(actual: Option<&str>, expected: &str) -> (matches: bool)
+    ensures matches == same_field(actual, expected),
+{
+    match actual {
+        Some(value) => <&str>::exec_eq(value, expected),
+        None => false,
+    }
+}
+
+pub fn admit_context(
+    digest: &str,
+    expected_digest: &str,
+    schema: Option<u64>,
+    candidate: Option<&str>,
+    expected_candidate: &str,
+    base: Option<&str>,
+    expected_base: &str,
+) -> (admitted: bool)
+    ensures admitted == (digest@ == expected_digest@ && schema == Some(2u64)
+        && same_field(candidate, expected_candidate) && same_field(base, expected_base)),
+{
+    <&str>::exec_eq(digest, expected_digest) && schema == Some(2u64)
+        && context_field_matches(candidate, expected_candidate)
+        && context_field_matches(base, expected_base)
+}
+
+pub enum ObservationFailure { Stale, Invalid }
+
+pub fn observation_exit(failure: ObservationFailure) -> (code: u8)
+    ensures code == if failure is Stale { 1u8 } else { 2u8 },
+{
+    match failure {
+        ObservationFailure::Stale => 1,
+        ObservationFailure::Invalid => 2,
+    }
+}
 
 #[cfg_attr(not(verus_keep_ghost), derive(Clone, Copy, Debug, PartialEq, Eq))]
 pub enum SourceKind {

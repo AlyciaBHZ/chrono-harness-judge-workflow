@@ -856,6 +856,22 @@
           {
             "path": "crates/judge-workflow-tests/tests/verified_evidence.rs",
             "operation": "verify.judge-workflow-evidence-tests"
+          },
+          {
+            "path": "crates/judge-workflow/src/verified_execution.rs",
+            "operation": "verify.judge-workflow-execution"
+          },
+          {
+            "path": "crates/judge-workflow-tests/tests/verified_execution.rs",
+            "operation": "verify.judge-workflow-execution-tests"
+          },
+          {
+            "path": "crates/judge-workflow/src/verified_certificate.rs",
+            "operation": "verify.judge-workflow-certificate"
+          },
+          {
+            "path": "crates/judge-workflow-tests/tests/verified_certificate.rs",
+            "operation": "verify.judge-workflow-certificate-tests"
           }
         ]
       }
@@ -931,6 +947,22 @@
           {
             "path": "crates/judge-workflow-tests/tests/verified_execution.rs",
             "operation": "verify.judge-workflow-execution-tests"
+          },
+          {
+            "path": "crates/judge-workflow/src/verified_branch.rs",
+            "operation": "verify.judge-workflow"
+          },
+          {
+            "path": "crates/judge-workflow-tests/tests/verified_branch.rs",
+            "operation": "verify.judge-workflow-tests"
+          },
+          {
+            "path": "crates/judge-workflow/src/verified_evidence.rs",
+            "operation": "verify.judge-workflow-evidence"
+          },
+          {
+            "path": "crates/judge-workflow-tests/tests/verified_evidence.rs",
+            "operation": "verify.judge-workflow-evidence-tests"
           }
         ]
       }

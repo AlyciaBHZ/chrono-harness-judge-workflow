@@ -17,6 +17,32 @@ fn expect(condition: bool) requires condition {
     if !condition { panic!(); }
 }
 
+#[cfg(verus_keep_ghost)]
+fn retained_paths_require_the_full_state_directory_prefix() {
+    use vstd::string::StringSliceAdditionalSpecFns;
+    let valid = ".chrono-harness/state/a";
+    let sibling = ".chrono-harness/stateful";
+    let incomplete = ".chrono-harness/state";
+    proof {
+        reveal_strlit(".chrono-harness/state/");
+        reveal_strlit(".chrono-harness/state/a");
+        reveal_strlit(".chrono-harness/stateful");
+        reveal_strlit(".chrono-harness/state");
+        broadcast use vstd::string::is_ascii_spec_bytes;
+        assert(vstd::string::is_ascii(".chrono-harness/state/"));
+        assert(vstd::string::is_ascii(valid));
+        assert(vstd::string::is_ascii(sibling));
+        assert(vstd::string::is_ascii(incomplete));
+        let prefix = ".chrono-harness/state/".spec_bytes();
+        assert(prefix =~= valid.spec_bytes().take(prefix.len() as int));
+        assert(prefix[21] != sibling.spec_bytes()[21]);
+        assert(!prefix.is_prefix_of(sibling.spec_bytes()));
+    }
+    expect(policy::producer::state_path(valid));
+    expect(!policy::producer::state_path(sibling));
+    expect(!policy::producer::state_path(incomplete));
+}
+
 /// The caller must learn which wire key failed first, including the last member.
 #[cfg(verus_keep_ghost)]
 fn delivery_requires_the_complete_producer_projection() {

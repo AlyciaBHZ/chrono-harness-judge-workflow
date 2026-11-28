@@ -11,6 +11,18 @@ pub fn reply_matches(expected: &str, actual: Option<&str>, endpoint_pair_matches
 {
     match actual { Some(id) => <&str>::exec_eq(expected, id) && endpoint_pair_matches, None => false }
 }
+
+pub fn admit_replay(requested: bool, confirmed: Option<bool>) -> (admitted: bool)
+    ensures admitted == (!requested || confirmed == Some(true)),
+{
+    !requested || confirmed == Some(true)
+}
+
+pub fn splice_position(position: usize, final_local_count: usize) -> (valid: bool)
+    ensures valid == (position <= final_local_count),
+{
+    position <= final_local_count
+}
 }
 
 #[cfg(not(verus_keep_ghost))]
@@ -89,11 +101,16 @@ impl QueryFacts {
 
     pub fn finish(self, reader: &facts::Reader) -> Result<Value, String> {
         let mut observed = reader.observation()?;
-        if let Some(processes) = observed["processes"].as_array_mut() {
-            // Positions refer to the local reader before any external observations are inserted.
-            for (position, records) in self.0.into_iter().rev() {
-                processes.splice(position..position, records);
+        let processes = observed["processes"]
+            .as_array_mut()
+            .ok_or("E_GIT_FACTS: invalid workflow processes")?;
+        let local_count = processes.len();
+        // Positions refer to the local reader before any external observations are inserted.
+        for (position, records) in self.0.into_iter().rev() {
+            if !splice_position(position, local_count) {
+                return Err("E_GIT_FACTS: workflow process history shrank".into());
             }
+            processes.splice(position..position, records);
         }
         Ok(observed)
     }
@@ -144,7 +161,7 @@ impl QueryFacts {
                 .ok_or("invalid registration workflow error")?
                 .to_owned());
         }
-        if replay && output["replayed"] != true {
+        if !admit_replay(replay, output["replayed"].as_bool()) {
             return Err("missing replayed registration view".into());
         }
         Ok(output)

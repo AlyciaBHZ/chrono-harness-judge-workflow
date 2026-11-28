@@ -39,6 +39,31 @@ pub mod session;
 
 verus! {
 
+pub fn admit_impact(schema: Option<&str>, delta_matches: bool, selection: Option<&str>)
+    -> (admitted: bool)
+    ensures admitted == (schema.is_some() && schema.unwrap()@ == "chrono-filemap-impact/v6"@
+        && delta_matches && selection.is_some()
+        && selection.unwrap()@ == "chrono-workflow-selection/v1"@),
+{
+    match (schema, selection) {
+        (Some(schema), Some(selection)) => <&str>::exec_eq(schema, "chrono-filemap-impact/v6")
+            && delta_matches && <&str>::exec_eq(selection, "chrono-workflow-selection/v1"),
+        _ => false,
+    }
+}
+
+pub fn admit_method(tool: &str, registered: &str, argv_matches: bool) -> (admitted: bool)
+    ensures admitted == (tool@ == registered@ && argv_matches),
+{
+    <&str>::exec_eq(tool, registered) && argv_matches
+}
+
+pub fn admit_plan_binding(binding_matches: bool, root_matches: bool) -> (admitted: bool)
+    ensures admitted == (binding_matches && root_matches),
+{
+    binding_matches && root_matches
+}
+
 /// The JSON/process adapters may observe these facts, but this conjunction is
 /// the sole owner of the evidence admission decision.
 pub open spec fn record_admissible(
