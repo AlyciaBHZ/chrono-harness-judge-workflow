@@ -8,8 +8,36 @@ mod release_observation;
 use vstd::prelude::verus;
 #[cfg(verus_keep_ghost)]
 use vstd::prelude::*;
+#[cfg(verus_keep_ghost)]
+use vstd::vpanic as panic;
 
 verus! {
+#[cfg_attr(not(verus_keep_ghost), test)]
+fn observation_distinguishes_stale_from_invalid_input() {
+    let stale = policy::observation_exit(policy::ObservationFailure::Stale);
+    let invalid = policy::observation_exit(policy::ObservationFailure::Invalid);
+    if stale != 1 || invalid != 2 { panic!(); }
+}
+
+#[cfg_attr(not(verus_keep_ghost), test)]
+fn explicit_context_binds_version_digest_and_both_endpoints() {
+    proof {
+        reveal_strlit("base");
+        reveal_strlit("candidate");
+        reveal_strlit("digest");
+        assert("base"@[0] != "candidate"@[0]);
+        assert("base"@[0] != "digest"@[0]);
+    }
+    let base = Some("base");
+    let candidate = Some("candidate");
+    let valid = policy::admit_context("digest", "digest", Some(2), candidate, "candidate", base, "base");
+    let bad_digest = policy::admit_context("base", "digest", Some(2), candidate, "candidate", base, "base");
+    let old_version = policy::admit_context("digest", "digest", Some(1), candidate, "candidate", base, "base");
+    let reversed = policy::admit_context("digest", "digest", Some(2), base, "candidate", candidate, "base");
+    let missing = policy::admit_context("digest", "digest", Some(2), None, "candidate", base, "base");
+    if !valid || bad_digest || old_version || reversed || missing { panic!(); }
+}
+
 
 #[cfg(verus_keep_ghost)]
 fn required_text_preserves_the_full_nonempty_field() {

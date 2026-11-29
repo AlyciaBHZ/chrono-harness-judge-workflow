@@ -17,6 +17,32 @@ fn expect(condition: bool) requires condition {
     if !condition { panic!(); }
 }
 
+#[cfg(verus_keep_ghost)]
+fn retained_paths_require_the_full_state_directory_prefix() {
+    use vstd::string::StringSliceAdditionalSpecFns;
+    let valid = ".chrono-harness/state/a";
+    let sibling = ".chrono-harness/stateful";
+    let incomplete = ".chrono-harness/state";
+    proof {
+        reveal_strlit(".chrono-harness/state/");
+        reveal_strlit(".chrono-harness/state/a");
+        reveal_strlit(".chrono-harness/stateful");
+        reveal_strlit(".chrono-harness/state");
+        broadcast use vstd::string::is_ascii_spec_bytes;
+        assert(vstd::string::is_ascii(".chrono-harness/state/"));
+        assert(vstd::string::is_ascii(valid));
+        assert(vstd::string::is_ascii(sibling));
+        assert(vstd::string::is_ascii(incomplete));
+        let prefix = ".chrono-harness/state/".spec_bytes();
+        assert(prefix =~= valid.spec_bytes().take(prefix.len() as int));
+        assert(prefix[21] != sibling.spec_bytes()[21]);
+        assert(!prefix.is_prefix_of(sibling.spec_bytes()));
+    }
+    expect(policy::producer::state_path(valid));
+    expect(!policy::producer::state_path(sibling));
+    expect(!policy::producer::state_path(incomplete));
+}
+
 /// The caller must learn which wire key failed first, including the last member.
 #[cfg(verus_keep_ghost)]
 fn delivery_requires_the_complete_producer_projection() {
@@ -151,6 +177,81 @@ fn missing_or_duplicate_binding_fields_are_rejected() {
 fn all_invalid_binding_facts_are_rejected() {
     let admitted = policy::admit_binding(false, false);
     assert(!admitted);
+}
+
+#[cfg_attr(not(verus_keep_ghost), test)]
+fn report_status_admission_matches_delivery_policy() {
+    proof {
+        reveal_strlit("pass");
+        reveal_strlit("warn");
+        reveal_strlit("error");
+        reveal_strlit("fail");
+        assert("error"@[0] != "pass"@[0] && "error"@[0] != "warn"@[0]);
+        assert("fail"@[0] != "pass"@[0] && "fail"@[0] != "warn"@[0]);
+    }
+    expect(policy::admit_report_status(Some("pass")));
+    expect(policy::admit_report_status(Some("warn")));
+    expect(!policy::admit_report_status(Some("error")));
+    expect(!policy::admit_report_status(Some("fail")));
+    expect(!policy::admit_report_status(None));
+}
+
+#[cfg_attr(not(verus_keep_ghost), test)]
+fn certificate_header_requires_both_version_and_passed_status() {
+    proof {
+        reveal_strlit("passed"); reveal_strlit("pass");
+        assert("pass"@.len() != "passed"@.len());
+    }
+    expect(policy::admit_certificate_header(Some(1), Some("passed")));
+    expect(!policy::admit_certificate_header(Some(2), Some("passed")));
+    expect(!policy::admit_certificate_header(None, Some("passed")));
+    expect(!policy::admit_certificate_header(Some(1), Some("pass")));
+    expect(!policy::admit_certificate_header(Some(1), None));
+}
+
+#[cfg_attr(not(verus_keep_ghost), test)]
+fn retained_context_requires_integration_for_the_actual_producer() {
+    proof {
+        reveal_strlit("integration"); reveal_strlit("delivery");
+        reveal_strlit("candidate"); reveal_strlit("different");
+        assert("delivery"@[0] != "integration"@[0]);
+        assert("candidate"@[0] != "different"@[0]);
+    }
+    expect(policy::admit_producer_context(Some(2), Some("integration"), Some("candidate"), "candidate"));
+    expect(!policy::admit_producer_context(Some(1), Some("integration"), Some("candidate"), "candidate"));
+    expect(!policy::admit_producer_context(Some(2), Some("delivery"), Some("candidate"), "candidate"));
+    expect(!policy::admit_producer_context(Some(2), Some("integration"), Some("different"), "candidate"));
+    expect(!policy::admit_producer_context(Some(2), Some("integration"), None, "candidate"));
+}
+
+#[cfg_attr(not(verus_keep_ghost), test)]
+fn collected_report_budget_includes_the_exact_boundary() {
+    expect(policy::report_fits(0, 0));
+    expect(policy::report_fits(11, 12));
+    expect(policy::report_fits(12, 12));
+    expect(!policy::report_fits(13, 12));
+    expect(policy::report_fits(u64::MAX, u64::MAX));
+}
+
+#[cfg_attr(not(verus_keep_ghost), test)]
+fn retained_judges_include_exactly_one_additional_record() {
+    expect(policy::judge_count_matches(1, 0));
+    expect(policy::judge_count_matches(7, 6));
+    expect(!policy::judge_count_matches(6, 6));
+    expect(!policy::judge_count_matches(8, 6));
+    expect(!policy::judge_count_matches(0, usize::MAX));
+}
+
+#[cfg_attr(not(verus_keep_ghost), test)]
+fn retained_report_reads_plan_then_results_then_inputs() {
+    use vstd::contrib::exec_spec::ExecSpecEq;
+    let fields = policy::report_outputs();
+    proof {
+        reveal_strlit("execution_plan"); reveal_strlit("tests"); reveal_strlit("effective_inputs");
+    }
+    expect(<&str>::exec_eq(fields[0], "execution_plan"));
+    expect(<&str>::exec_eq(fields[1], "tests"));
+    expect(<&str>::exec_eq(fields[2], "effective_inputs"));
 }
 
 }

@@ -219,6 +219,16 @@ fn each_collected_execution_fact_is_required() {
 }
 
 #[cfg_attr(not(verus_keep_ghost), test)]
+fn two_required_units_need_distinct_matching_reports() {
+    expect(policy::admit_unit_coverage(2, 2, 2, true, 2));
+    expect(policy::admit_unit_coverage(2, 2, 3, true, 2));
+    expect(!policy::admit_unit_coverage(2, 1, 2, true, 1));
+    expect(!policy::admit_unit_coverage(2, 2, 2, false, 2));
+    expect(!policy::admit_unit_coverage(2, 2, 1, true, 1));
+    expect(!policy::admit_unit_coverage(2, 2, 2, true, 1));
+}
+
+#[cfg_attr(not(verus_keep_ghost), test)]
 fn ordinary_execution_requires_every_fact() {
     let admitted = policy::admit_execution(true, true, true, true, true, true);
     let plan = policy::admit_execution(false, true, true, true, true, true);
@@ -235,6 +245,36 @@ fn all_false_execution_facts_are_rejected() {
     let collected = policy::admit_collected(false, false, false, false, false, false, false, false, false);
     let ordinary = policy::admit_execution(false, false, false, false, false, false);
     assert(!collected && !ordinary);
+}
+
+#[cfg_attr(not(verus_keep_ghost), test)]
+fn admission_preserves_the_request_or_the_runner_error() {
+    expect(matches!(policy::admitted_request(43u8, Ok::<(), u8>(())), Ok(43)));
+    expect(matches!(policy::admitted_request(43u8, Err(19u8)), Err(19)));
+}
+
+#[cfg_attr(not(verus_keep_ghost), test)]
+fn unit_contribution_takes_priority_over_either_global_path() {
+    use policy::{GlobalMode, VerdictMode, verdict_mode};
+    expect(matches!(verdict_mode(Some(1u8), true, true), VerdictMode::Contribution(1)));
+    expect(matches!(verdict_mode(Some(2u8), false, true), VerdictMode::Contribution(2)));
+    expect(matches!(verdict_mode(None::<u8>, true, true), VerdictMode::Global(GlobalMode::Integration)));
+    expect(matches!(verdict_mode(None::<u8>, false, true), VerdictMode::Global(GlobalMode::Delivery)));
+    expect(matches!(verdict_mode(None::<u8>, false, false), VerdictMode::Global(GlobalMode::Ordinary)));
+}
+
+#[cfg_attr(not(verus_keep_ghost), test)]
+fn contribution_and_operation_receipts_keep_distinct_identities() {
+    expect(policy::admit_contribution(true, false));
+    expect(!policy::admit_contribution(false, false));
+    expect(!policy::admit_contribution(true, true));
+    expect(policy::admit_receipt_reply(true, 2, 2, true));
+    expect(!policy::admit_receipt_reply(false, 2, 2, true));
+    expect(!policy::admit_receipt_reply(true, 3, 2, true));
+    expect(!policy::admit_receipt_reply(true, 2, 2, false));
+    expect(policy::admit_operation(false, true));
+    expect(!policy::admit_operation(true, true));
+    expect(!policy::admit_operation(false, false));
 }
 
 }

@@ -25,11 +25,11 @@ use crate::registration::Registry;
 #[cfg(not(verus_keep_ghost))]
 use crate::routes::{self, Execution};
 #[cfg(not(verus_keep_ghost))]
-use crate::verified_evidence;
-#[cfg(not(verus_keep_ghost))]
 use crate::verified_execution;
 #[cfg(not(verus_keep_ghost))]
 use crate::wire::{self, Process as ProcessResult, Request, Response, Scope, Status, sha256};
+#[cfg(not(verus_keep_ghost))]
+use crate::{verified_certificate, verified_evidence};
 #[cfg(not(verus_keep_ghost))]
 use serde_json::{Value, json};
 #[cfg(not(verus_keep_ghost))]
@@ -128,13 +128,14 @@ fn execution_inner(
         operations: BTreeMap<String, Option<String>>,
     }
     let checks: ReceiptChecks = serde_json::from_slice(&reply).map_err(|e| e.to_string())?;
-    if checks.plan != plan.identity
-        || checks.operations.len() != plan.operations.len()
-        || !plan
-            .operations
+    if !verified_execution::admit_receipt_reply(
+        checks.plan == plan.identity,
+        checks.operations.len(),
+        plan.operations.len(),
+        plan.operations
             .iter()
-            .all(|op| checks.operations.contains_key(&op.method.operation))
-    {
+            .all(|op| checks.operations.contains_key(&op.method.operation)),
+    ) {
         return Err("E_WORKFLOW_EVIDENCE: route receipt query identity".into());
     }
     let selected: Vec<_> = plan.selected.keys().cloned().collect();
@@ -161,17 +162,14 @@ fn execution_inner(
                 .as_str()
                 .is_some_and(|unit| report_units.insert(unit.to_owned()))
         });
-        if required.len() != completion.required_units.len()
-            || !unique_reports
-            || completion.reports.len() < required.len()
-            || completion
-                .reports
-                .iter()
-                .filter_map(|report| report["unit"].as_str())
-                .filter(|unit| required.contains(*unit))
-                .collect::<BTreeSet<_>>()
-                != required.iter().map(String::as_str).collect::<BTreeSet<_>>()
-        {
+        let matched_required = report_units.intersection(&required).count();
+        if !verified_execution::admit_unit_coverage(
+            completion.required_units.len(),
+            required.len(),
+            completion.reports.len(),
+            unique_reports,
+            matched_required,
+        ) {
             return Err("E_WORKFLOW_EVIDENCE: collected unit coverage is incomplete".into());
         }
         return Ok(());
@@ -189,16 +187,15 @@ fn execution_inner(
     }
     let mut seen = BTreeSet::new();
     for op in &plan.operations {
-        let matches: Vec<_> = results
-            .executed
-            .iter()
-            .filter(|x| x.operation == op.method.operation)
-            .collect();
-        if matches.len() != 1 || !seen.insert(&op.method.operation) {
+        let index = verified_certificate::unique_record(results.executed.len(), |i| {
+            results.executed[i].operation == op.method.operation
+        })
+        .ok_or("E_WORKFLOW_EVIDENCE: duplicate/missing operation")?;
+        if !seen.insert(&op.method.operation) {
             return Err("E_WORKFLOW_EVIDENCE: duplicate/missing operation".into());
         }
-        let result = matches[0];
-        if result.error.is_some() || result.status != "passed" {
+        let result = &results.executed[index];
+        if !verified_execution::admit_operation(result.error.is_some(), result.status == "passed") {
             return Err("E_WORKFLOW_EVIDENCE: failed operation".into());
         }
         if let Some(error) = &checks.operations[&op.method.operation] {
@@ -223,11 +220,14 @@ fn tools(req: &Request, plan: &Execution) -> Result<Value, String> {
     let mut out = BTreeMap::new();
     for (id, t) in &plan.tools {
         process(req, &t.version)?;
-        if t.version.sha256 != t.sha256
-            || t.version.executable != t.path
-            || t.version.cwd != plan.root
-            || t.version.environment != plan.environment
-            || t.version.argv.first() != t.path.to_str().map(|s| s.to_string()).as_ref()
+        if verified_certificate::first_mismatch(5, |i| match i {
+            0 => t.version.sha256 == t.sha256,
+            1 => t.version.executable == t.path,
+            2 => t.version.cwd == plan.root,
+            3 => t.version.environment == plan.environment,
+            _ => t.version.argv.first().map(String::as_str) == t.path.to_str(),
+        })
+        .is_some()
         {
             return Err("E_WORKFLOW_EVIDENCE: tool observation mismatch".into());
         }
@@ -299,8 +299,10 @@ pub fn binding(
 ) -> Result<Value, String> {
     let results = &evidence.results;
     if let Some(Scope::Unit { unit }) = &req.scope {
-        if results.scope.as_deref() != Some(&format!("unit:{unit}")) || results.completion.is_some()
-        {
+        if !verified_execution::admit_contribution(
+            results.scope.as_deref() == Some(&format!("unit:{unit}")),
+            results.completion.is_some(),
+        ) {
             return Err("E_WORKFLOW_EVIDENCE: contribution identity".into());
         }
         execution_inner(req, r, plan, evidence, true)?;
@@ -320,7 +322,10 @@ pub fn binding(
         }
     }
     let context = routes::context(req, r, req, effective, &templates)?;
-    if plan.binding != context.binding || plan.root != req.candidate.root {
+    if !verified_evidence::admit_plan_binding(
+        plan.binding == context.binding,
+        plan.root == req.candidate.root,
+    ) {
         return Err("E_WORKFLOW_EVIDENCE: current plan binding".into());
     }
     let mut executables = BTreeMap::new();
@@ -333,18 +338,23 @@ pub fn binding(
     for v in records {
         let (response, p) = record(req, v)?;
         let id = &response.judge_id;
-        let defs: Vec<_> = configured.iter().filter(|j| j["id"] == *id).collect();
-        if defs.len() != 1
-            || !seen.insert(id.clone())
-            || v["binding"] != *defs[0]
-            || !crate::installed_judge::matches(
-                &req.candidate.root,
-                defs[0]["executable"].as_str().unwrap(),
-                &p.executable,
-            )
-            || defs[0]["sha256"] != p.sha256
-            || p.cwd != req.candidate.root
-            || p.environment != plan.environment
+        let index =
+            verified_certificate::unique_record(configured.len(), |i| configured[i]["id"] == *id)
+                .ok_or("E_WORKFLOW_EVIDENCE: executed judge binding")?;
+        let definition = &configured[index];
+        if !seen.insert(id.clone())
+            || verified_certificate::first_mismatch(5, |i| match i {
+                0 => v["binding"] == *definition,
+                1 => crate::installed_judge::matches(
+                    &req.candidate.root,
+                    definition["executable"].as_str().unwrap(),
+                    &p.executable,
+                ),
+                2 => definition["sha256"] == p.sha256,
+                3 => p.cwd == req.candidate.root,
+                _ => p.environment == plan.environment,
+            })
+            .is_some()
         {
             return Err("E_WORKFLOW_EVIDENCE: executed judge binding".into());
         }
@@ -362,25 +372,25 @@ pub fn binding(
         return Err("E_WORKFLOW_EVIDENCE: workflow must follow all configured judges".into());
     }
     for p in &req.prior_results {
-        let v = records
-            .iter()
-            .find(|v| v["id"] == p.judge_id)
-            .ok_or("E_WORKFLOW_EVIDENCE: predecessor not observed")?;
-        if v["response"] != serde_json::to_value(p).unwrap() {
+        let index =
+            verified_certificate::unique_record(records.len(), |i| records[i]["id"] == p.judge_id)
+                .ok_or("E_WORKFLOW_EVIDENCE: predecessor not observed")?;
+        if records[index]["response"] != serde_json::to_value(p).unwrap() {
             return Err("E_WORKFLOW_EVIDENCE: predecessor differs".into());
         }
     }
     let myself = std::env::current_exe().map_err(|e| e.to_string())?;
     let bytes = std::fs::read(&myself).map_err(|e| e.to_string())?;
-    let defs: Vec<_> = configured
-        .iter()
-        .filter(|j| j["id"] == req.judge_id)
-        .collect();
-    if defs.len() != 1
-        || defs[0]["sha256"] != sha256(&bytes)
+    let index = verified_certificate::unique_record(configured.len(), |i| {
+        configured[i]["id"] == req.judge_id
+    })
+    .ok_or("E_WORKFLOW_EVIDENCE: current workflow executable")?;
+    let definition = &configured[index];
+    let digest = sha256(&bytes);
+    if definition["sha256"] != digest
         || !crate::installed_judge::matches(
             &req.candidate.root,
-            defs[0]["executable"].as_str().unwrap(),
+            definition["executable"].as_str().unwrap(),
             &myself,
         )
     {
@@ -388,7 +398,7 @@ pub fn binding(
     }
     executables.insert(
         format!("judge:{}", req.judge_id),
-        json!({"path":relative(&req.candidate.root,&myself),"sha256":sha256(&bytes)}),
+        json!({"path":relative(&req.candidate.root,&myself),"sha256":digest}),
     );
     let methods = methods?;
     let mut contract = vec![];
@@ -397,9 +407,11 @@ pub fn binding(
             .get(&op.method.operation)
             .filter(|v| v.len() == 1)
             .ok_or("E_WORKFLOW_EVIDENCE: method declaration")?;
-        if op.method.tool != d[0].tool
-            || context.expanded.get(&op.method.operation) != Some(&op.method.argv)
-        {
+        if !verified_evidence::admit_method(
+            &op.method.tool,
+            &d[0].tool,
+            context.expanded.get(&op.method.operation) == Some(&op.method.argv),
+        ) {
             return Err("E_WORKFLOW_EVIDENCE: changed method".into());
         }
         contract.push(json!({"method":d[0],"predecessors":op.predecessors,"timeout_seconds":op.timeout_seconds,"output_limit_bytes":op.output_limit_bytes}));

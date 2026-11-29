@@ -56,6 +56,8 @@ mod verified_transition;
 #[cfg(not(verus_keep_ghost))]
 use crate::routes::Execution;
 #[cfg(not(verus_keep_ghost))]
+use crate::verified_execution::{GlobalMode, VerdictMode};
+#[cfg(not(verus_keep_ghost))]
 pub use branch::{branch, check_observation_age, current_observation_age, observation_age};
 #[cfg(not(verus_keep_ghost))]
 mod facts;
@@ -84,10 +86,10 @@ pub fn evaluate_original(
     } = serde_json::from_reader(input).map_err(|e| e.to_string())?;
     let mut outputs = serde_json::Map::new();
     let run = || -> Result<Value, String> {
-        admission?;
-        let reader = facts::Reader::for_request(&request)?;
+        let accepted = verified_execution::admitted_request(&request, admission)?;
+        let reader = facts::Reader::for_request(accepted)?;
         let mut queries = registration::QueryFacts::default();
-        let result = evaluate(&request, &reader, &mut queries);
+        let result = evaluate(accepted, &reader, &mut queries);
         if reader.bound {
             outputs.insert("git_facts".into(), queries.finish(&reader)?);
         }
@@ -126,17 +128,24 @@ fn evaluate(
     let b: registration::Registry = serde_json::from_value(queries.read(req, reader, false)?)
         .map_err(|e| format!("invalid registration workflow view: {e}"))?;
     let ctx: Value = req.decode(&std::fs::read(&req.context.path).map_err(|e| e.to_string())?)?;
-    if wire::digest(&ctx)? != req.context.sha256
-        || ctx["schema_version"] != 2
-        || ctx["candidate"] != req.candidate.commit
-        || ctx["base"] != req.base.commit
-    {
+    if !verified_branch::admit_context(
+        &wire::digest(&ctx)?,
+        &req.context.sha256,
+        ctx["schema_version"].as_u64(),
+        ctx["candidate"].as_str(),
+        &req.candidate.commit,
+        ctx["base"].as_str(),
+        &req.base.commit,
+    ) {
         return Err("E_BRANCH_CONTEXT: workflow requires matching explicit v2 context".into());
     }
     let mut state = branch::with_reader(reader, &req.candidate.commit, &ctx, &b.workflow)?;
     let observation = &req.observations["preparation"]["result"]["evidence"]["current_observation"];
     if !observation.is_null() {
-        if observation["context_digest"] != req.context.sha256 {
+        if !verified_branch::context_field_matches(
+            observation["context_digest"].as_str(),
+            &req.context.sha256,
+        ) {
             return Err("E_BRANCH_CONTEXT: current observation context binding differs".into());
         }
         let age = branch::current_observation_age(&ctx, &b.workflow, observation)?;
@@ -146,10 +155,11 @@ fn evaluate(
     let kind = run_kind(ctx["run_kind"].as_str(), state["kind"] == "integration")
         .ok_or("E_BRANCH_CONTEXT: invalid explicit run kind")?;
     let impact = evidence::output(req, "impact")?;
-    if impact["schema"] != "chrono-filemap-impact/v6"
-        || impact["delta"] != serde_json::to_value(&req.delta).unwrap()
-        || impact["workflow"]["schema"] != "chrono-workflow-selection/v1"
-    {
+    if !verified_evidence::admit_impact(
+        impact["schema"].as_str(),
+        impact["delta"] == serde_json::to_value(&req.delta).unwrap(),
+        impact["workflow"]["schema"].as_str(),
+    ) {
         return Err("E_WORKFLOW_INPUT: impact identity".into());
     }
     let required = impact["workflow"]["integration_required"]
@@ -160,31 +170,42 @@ fn evaluate(
     let results = projects::read(req, &b, evidence::output(req, "tests")?)?;
     let effective = b.effective_inputs.as_ref().map_err(Clone::clone)?;
     let binding = evidence::binding(req, &b, &plan, &results, impact, effective)?;
-    if let Some(wire::Scope::Unit { unit }) = &req.scope {
-        let global_selected = req
-            .prior_results
-            .iter()
-            .find_map(|result| result.outputs.get("global_selected"))
-            .cloned()
-            .unwrap_or_else(|| impact["tests"].clone());
-        let selected: std::collections::BTreeSet<String> =
-            serde_json::from_value(global_selected.clone())
-                .map_err(|e| format!("E_WORKFLOW_INPUT: global selection: {e}"))?;
-        let required_units:Vec<String>=req.evidence(value!({"operation":"required-units","units":req.observations["execution_units"]["units"],"selected":selected})).map_err(|e|format!("E_WORKFLOW_INPUT: execution units: {e}"))?;
-        return Ok(value!({
-            "schema":"chrono-workflow-verdict/v1",
-            "mode":"contribution",
-            "acceptance":"unit-only; global completion requires collection",
-            "unit":unit,
-            "global_selected":global_selected,
-            "selected":plan.selected,
-            "required_units":required_units,
-            "integration_required":impact["workflow"]["integration_required"],
-            "integration":Value::Null,
-            "completion":"pending collection",
-            "binding":binding
-        }));
-    }
+    let unit = match &req.scope {
+        Some(wire::Scope::Unit { unit }) => Some(unit),
+        _ => None,
+    };
+    let mode = match verified_execution::verdict_mode(
+        unit,
+        matches!(kind, RunKind::Integration),
+        required,
+    ) {
+        VerdictMode::Global(mode) => mode,
+        VerdictMode::Contribution(unit) => {
+            let global_selected = req
+                .prior_results
+                .iter()
+                .find_map(|result| result.outputs.get("global_selected"))
+                .cloned()
+                .unwrap_or_else(|| impact["tests"].clone());
+            let selected: std::collections::BTreeSet<String> =
+                serde_json::from_value(global_selected.clone())
+                    .map_err(|e| format!("E_WORKFLOW_INPUT: global selection: {e}"))?;
+            let required_units:Vec<String>=req.evidence(value!({"operation":"required-units","units":req.observations["execution_units"]["units"],"selected":selected})).map_err(|e|format!("E_WORKFLOW_INPUT: execution units: {e}"))?;
+            return Ok(value!({
+                "schema":"chrono-workflow-verdict/v1",
+                "mode":"contribution",
+                "acceptance":"unit-only; global completion requires collection",
+                "unit":unit,
+                "global_selected":global_selected,
+                "selected":plan.selected,
+                "required_units":required_units,
+                "integration_required":impact["workflow"]["integration_required"],
+                "integration":Value::Null,
+                "completion":"pending collection",
+                "binding":binding
+            }));
+        }
+    };
     let transitions = transition::evaluate(
         reader,
         req,
@@ -194,13 +215,12 @@ fn evaluate(
         evidence::output(req, "costs")?,
     )?;
     certificate::validate_bind(&b)?;
-    let (mode, integration) = if matches!(kind, RunKind::Integration) {
-        (
+    let (mode, integration) = match mode {
+        GlobalMode::Integration => (
             "integration_run",
             certificate::produce(req, &b, &ctx, binding, &plan, &results, effective)?,
-        )
-    } else if required {
-        (
+        ),
+        GlobalMode::Delivery => (
             "delivery",
             certificate::consume(
                 queries,
@@ -211,9 +231,8 @@ fn evaluate(
                 &binding,
                 (!observation.is_null()).then_some(observation),
             )?,
-        )
-    } else {
-        ("ordinary_delta", Value::Null)
+        ),
+        GlobalMode::Ordinary => ("ordinary_delta", Value::Null),
     };
     Ok(
         value!({"schema":"chrono-workflow-verdict/v1","mode":mode,"branch":state,"integration_required":required,"integration":integration,"transitions":transitions,"input_completeness_proven":false}),
