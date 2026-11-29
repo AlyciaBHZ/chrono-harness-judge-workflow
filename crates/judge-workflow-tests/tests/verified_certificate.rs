@@ -48,10 +48,10 @@ fn retained_paths_require_the_full_state_directory_prefix() {
 fn delivery_requires_the_complete_producer_projection() {
     broadcast use vstd::array::group_array_axioms;
     let fields = policy::producer::producer_fields();
-    expect(<&str as vstd::contrib::exec_spec::ExecSpecEq>::exec_eq(fields[0], "branch_ref"));
-    expect(<&str as vstd::contrib::exec_spec::ExecSpecEq>::exec_eq(fields[1], "fork_point"));
-    expect(<&str as vstd::contrib::exec_spec::ExecSpecEq>::exec_eq(fields[2], "branch_started_at"));
-    expect(<&str as vstd::contrib::exec_spec::ExecSpecEq>::exec_eq(fields[3], "observed_at"));
+    expect(fields[0] == "branch_ref");
+    expect(fields[1] == "fork_point");
+    expect(fields[2] == "branch_started_at");
+    expect(fields[3] == "observed_at");
     let mismatch = |i: usize| -> (r: bool) ensures r == (i != 1 && i != 3), { i != 1 && i != 3 };
     let first = policy::first_mismatch(4, mismatch);
     proof {
