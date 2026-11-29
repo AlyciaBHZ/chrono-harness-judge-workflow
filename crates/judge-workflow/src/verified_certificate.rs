@@ -6,7 +6,6 @@ use vstd::prelude::verus;
 #[cfg(verus_keep_ghost)]
 use vstd::prelude::*;
 
-
 #[cfg(verus_keep_ghost)]
 #[path = "certificate.rs"]
 pub mod producer;

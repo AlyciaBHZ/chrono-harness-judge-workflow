@@ -1,8 +1,8 @@
 //! Workflow 原错误消息到实际协议错误码与严重程度的唯一判断。
 #![allow(unexpected_cfgs)]
+use vstd::prelude::*;
 #[cfg(verus_keep_ghost)]
 use vstd::string::StringSliceAdditionalSpecFns;
-use vstd::prelude::*;
 
 verus! {
 
