@@ -1,6 +1,5 @@
 //! Consume interpreted registration data while the workflow reader owns its endpoint observations.
 #![allow(unexpected_cfgs)]
-use vstd::contrib::exec_spec::ExecSpecEq;
 use vstd::prelude::*;
 
 verus! {
@@ -9,7 +8,7 @@ pub fn reply_matches(expected: &str, actual: Option<&str>, endpoint_pair_matches
         Some(id) => id@ == expected@, None => false,
     }),
 {
-    match actual { Some(id) => <&str>::exec_eq(expected, id) && endpoint_pair_matches, None => false }
+    match actual { Some(id) => expected == id && endpoint_pair_matches, None => false }
 }
 
 pub fn admit_replay(requested: bool, confirmed: Option<bool>) -> (admitted: bool)

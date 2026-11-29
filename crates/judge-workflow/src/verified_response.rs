@@ -2,7 +2,7 @@
 #![allow(unexpected_cfgs)]
 #[cfg(verus_keep_ghost)]
 use vstd::string::StringSliceAdditionalSpecFns;
-use vstd::{contrib::exec_spec::ExecSpecEq, prelude::*};
+use vstd::prelude::*;
 
 verus! {
 
@@ -80,11 +80,11 @@ pub fn classify_error<T>(message: &str, fail: T, error: T) -> (out: (&str, T))
         out.1 == if rejected(out.0@) { fail } else { error },
 {
     let code = workflow_code(message);
-    let is_rejection = <&str>::exec_eq(code, "E_BRANCH_STALE")
-        || <&str>::exec_eq(code, "E_RETIREMENT")
-        || <&str>::exec_eq(code, "E_REQUIRED_TEST_REMOVED")
-        || <&str>::exec_eq(code, "E_INTEGRATION_REQUIRED")
-        || <&str>::exec_eq(code, "E_INTEGRATION_MISMATCH");
+    let is_rejection = code == "E_BRANCH_STALE"
+        || code == "E_RETIREMENT"
+        || code == "E_REQUIRED_TEST_REMOVED"
+        || code == "E_INTEGRATION_REQUIRED"
+        || code == "E_INTEGRATION_MISMATCH";
     (code, if is_rejection { fail } else { error })
 }
 

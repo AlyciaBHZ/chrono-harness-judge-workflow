@@ -244,14 +244,13 @@ fn retained_judges_include_exactly_one_additional_record() {
 
 #[cfg_attr(not(verus_keep_ghost), test)]
 fn retained_report_reads_plan_then_results_then_inputs() {
-    use vstd::contrib::exec_spec::ExecSpecEq;
-    let fields = policy::report_outputs();
+        let fields = policy::report_outputs();
     proof {
         reveal_strlit("execution_plan"); reveal_strlit("tests"); reveal_strlit("effective_inputs");
     }
-    expect(<&str>::exec_eq(fields[0], "execution_plan"));
-    expect(<&str>::exec_eq(fields[1], "tests"));
-    expect(<&str>::exec_eq(fields[2], "effective_inputs"));
+    expect(fields[0] == "execution_plan");
+    expect(fields[1] == "tests");
+    expect(fields[2] == "effective_inputs");
 }
 
 }

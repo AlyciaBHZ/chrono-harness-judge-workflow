@@ -1,5 +1,4 @@
 #![allow(unexpected_cfgs)]
-use vstd::contrib::exec_spec::ExecSpecEq;
 use vstd::prelude::*;
 
 verus! {
@@ -15,11 +14,11 @@ pub fn select_command(first: Option<&str>, count: usize) -> (command: Command)
     },
 {
     match first {
-        Some(s) if <&str>::exec_eq(s, "--version") && count == 1 => Command::Version,
-        Some(s) if <&str>::exec_eq(s, "check-observation-age") => {
+        Some(s) if s == "--version" && count == 1 => Command::Version,
+        Some(s) if s == "check-observation-age" => {
             if count == 1 { Command::Age } else { Command::Usage }
         },
-        Some(s) if <&str>::exec_eq(s, "evaluate-workflow-v1") && count == 1 => Command::Evaluate,
+        Some(s) if s == "evaluate-workflow-v1" && count == 1 => Command::Evaluate,
         _ => Command::Delegate,
     }
 }

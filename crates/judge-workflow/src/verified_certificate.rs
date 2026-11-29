@@ -6,7 +6,6 @@ use vstd::prelude::verus;
 #[cfg(verus_keep_ghost)]
 use vstd::prelude::*;
 
-use vstd::contrib::exec_spec::ExecSpecEq;
 
 #[cfg(verus_keep_ghost)]
 #[path = "certificate.rs"]
@@ -123,7 +122,7 @@ pub fn producer_claim(request_matches: bool, mode: Option<&str>, claim: Option<&
 {
     match (mode, claim) {
         (Some(mode), Some(claim)) => request_matches
-            && <&str>::exec_eq(mode, "integration_run") && <&str>::exec_eq(claim, digest),
+            && mode == "integration_run" && claim == digest,
         _ => false,
     }
 }
@@ -142,7 +141,7 @@ pub fn admit_report_status(status: Option<&str>) -> (admitted: bool)
 {
     match status {
         Some(status) => {
-            <&str>::exec_eq(status, "pass") || <&str>::exec_eq(status, "warn")
+            status == "pass" || status == "warn"
         }
         None => false,
     }
@@ -152,7 +151,7 @@ pub fn admit_certificate_header(schema: Option<u64>, status: Option<&str>) -> (a
     ensures admitted == (schema == Some(1u64) && status.is_some() && status.unwrap()@ == "passed"@),
 {
     schema == Some(1u64) && match status {
-        Some(status) => <&str>::exec_eq(status, "passed"),
+        Some(status) => status == "passed",
         None => false,
     }
 }
@@ -164,8 +163,8 @@ pub fn admit_producer_context(schema: Option<u64>, kind: Option<&str>,
         && candidate.is_some() && candidate.unwrap()@ == producer@),
 {
     schema == Some(2u64) && match (kind, candidate) {
-        (Some(kind), Some(candidate)) => <&str>::exec_eq(kind, "integration")
-            && <&str>::exec_eq(candidate, producer),
+        (Some(kind), Some(candidate)) => kind == "integration"
+            && candidate == producer,
         _ => false,
     }
 }

@@ -1,6 +1,5 @@
 //! Workflow owns freshness, explicit evolution and integration evidence policy.
 #![allow(unexpected_cfgs)]
-use vstd::contrib::exec_spec::ExecSpecEq;
 use vstd::prelude::*;
 
 verus! {
@@ -14,8 +13,8 @@ pub fn run_kind(kind: Option<&str>, integration_branch: bool) -> (run: Option<Ru
     },
 {
     match kind {
-        Some(s) if <&str>::exec_eq(s, "integration") && integration_branch => Some(RunKind::Integration),
-        Some(s) if <&str>::exec_eq(s, "delivery") => Some(RunKind::Delivery),
+        Some(s) if s == "integration" && integration_branch => Some(RunKind::Integration),
+        Some(s) if s == "delivery" => Some(RunKind::Delivery),
         _ => None,
     }
 }
