@@ -48,10 +48,10 @@ fn retained_paths_require_the_full_state_directory_prefix() {
 fn delivery_requires_the_complete_producer_projection() {
     broadcast use vstd::array::group_array_axioms;
     let fields = policy::producer::producer_fields();
-    expect(<&str as vstd::contrib::exec_spec::ExecSpecEq>::exec_eq(fields[0], "branch_ref"));
-    expect(<&str as vstd::contrib::exec_spec::ExecSpecEq>::exec_eq(fields[1], "fork_point"));
-    expect(<&str as vstd::contrib::exec_spec::ExecSpecEq>::exec_eq(fields[2], "branch_started_at"));
-    expect(<&str as vstd::contrib::exec_spec::ExecSpecEq>::exec_eq(fields[3], "observed_at"));
+    expect(fields[0] == "branch_ref");
+    expect(fields[1] == "fork_point");
+    expect(fields[2] == "branch_started_at");
+    expect(fields[3] == "observed_at");
     let mismatch = |i: usize| -> (r: bool) ensures r == (i != 1 && i != 3), { i != 1 && i != 3 };
     let first = policy::first_mismatch(4, mismatch);
     proof {
@@ -244,14 +244,13 @@ fn retained_judges_include_exactly_one_additional_record() {
 
 #[cfg_attr(not(verus_keep_ghost), test)]
 fn retained_report_reads_plan_then_results_then_inputs() {
-    use vstd::contrib::exec_spec::ExecSpecEq;
-    let fields = policy::report_outputs();
+        let fields = policy::report_outputs();
     proof {
         reveal_strlit("execution_plan"); reveal_strlit("tests"); reveal_strlit("effective_inputs");
     }
-    expect(<&str>::exec_eq(fields[0], "execution_plan"));
-    expect(<&str>::exec_eq(fields[1], "tests"));
-    expect(<&str>::exec_eq(fields[2], "effective_inputs"));
+    expect(fields[0] == "execution_plan");
+    expect(fields[1] == "tests");
+    expect(fields[2] == "effective_inputs");
 }
 
 }

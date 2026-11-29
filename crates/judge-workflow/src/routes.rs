@@ -1,13 +1,12 @@
 //! Public route evidence used by workflow. The installed routes judge verifies the plan and receipts.
 #![allow(unexpected_cfgs)]
-use vstd::contrib::exec_spec::ExecSpecEq;
 use vstd::prelude::*;
 
 verus! {
 pub fn context_matches(original: &str, actual: &str, expanded_keys_match: bool) -> (ok: bool)
     ensures ok == (original@ == actual@ && expanded_keys_match),
 {
-    <&str>::exec_eq(original, actual) && expanded_keys_match
+    original == actual && expanded_keys_match
 }
 }
 

@@ -5,7 +5,6 @@
 mod policy;
 
 use policy::{ConversionFacts, MigrationError, MigrationFacts, RetirementError};
-use vstd::contrib::exec_spec::ExecSpecEq;
 #[cfg(not(verus_keep_ghost))]
 use vstd::prelude::verus;
 #[cfg(verus_keep_ghost)]
@@ -227,12 +226,12 @@ fn retirement_keeps_the_requested_identity_and_first_failure() {
     let passed = Some("passed");
     let ok = policy::retirement_status(request, passed, true, Some(request), true);
     match ok {
-        Ok(status) => if !<&str>::exec_eq(status, "replaced") { panic!(); },
+        Ok(status) => if status != "replaced" { panic!(); },
         _ => { panic!(); },
     }
     let ok = policy::retirement_status(None, None, true, Some(None), true);
     match ok {
-        Ok(status) => if !<&str>::exec_eq(status, "retired") { panic!(); },
+        Ok(status) => if status != "retired" { panic!(); },
         _ => { panic!(); },
     }
     if !policy::retirement_status(request, passed, false, None, true).is_ok() { panic!(); }

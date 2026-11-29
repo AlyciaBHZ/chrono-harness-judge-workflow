@@ -1,7 +1,6 @@
 //! Workflow evidence admission is a proved conjunction over adapted facts.
 #![allow(unexpected_cfgs)]
 
-use vstd::contrib::exec_spec::ExecSpecEq;
 #[cfg(not(verus_keep_ghost))]
 use vstd::prelude::verus;
 #[cfg(verus_keep_ghost)]
@@ -46,8 +45,8 @@ pub fn admit_impact(schema: Option<&str>, delta_matches: bool, selection: Option
         && selection.unwrap()@ == "chrono-workflow-selection/v1"@),
 {
     match (schema, selection) {
-        (Some(schema), Some(selection)) => <&str>::exec_eq(schema, "chrono-filemap-impact/v6")
-            && delta_matches && <&str>::exec_eq(selection, "chrono-workflow-selection/v1"),
+        (Some(schema), Some(selection)) => schema == "chrono-filemap-impact/v6"
+            && delta_matches && selection == "chrono-workflow-selection/v1",
         _ => false,
     }
 }
@@ -55,7 +54,7 @@ pub fn admit_impact(schema: Option<&str>, delta_matches: bool, selection: Option
 pub fn admit_method(tool: &str, registered: &str, argv_matches: bool) -> (admitted: bool)
     ensures admitted == (tool@ == registered@ && argv_matches),
 {
-    <&str>::exec_eq(tool, registered) && argv_matches
+    tool == registered && argv_matches
 }
 
 pub fn admit_plan_binding(binding_matches: bool, root_matches: bool) -> (admitted: bool)
@@ -153,7 +152,7 @@ pub fn registration_processes<T>(
 pub fn bind_digest<T>(selected: T, actual: &str, expected: &str) -> (result: Result<T, T>)
     ensures result == if actual@ == expected@ { Ok(selected) } else { Err(selected) },
 {
-    if <&str>::exec_eq(actual, expected) { Ok(selected) } else { Err(selected) }
+    if actual == expected { Ok(selected) } else { Err(selected) }
 }
 
 }

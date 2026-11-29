@@ -1,6 +1,5 @@
 //! Branch source-kind admission is a proved workflow policy.
 #![allow(unexpected_cfgs)]
-use vstd::contrib::exec_spec::ExecSpecEq;
 #[cfg(not(verus_keep_ghost))]
 use vstd::prelude::verus;
 #[cfg(verus_keep_ghost)]
@@ -20,7 +19,7 @@ pub fn context_field_matches(actual: Option<&str>, expected: &str) -> (matches: 
     ensures matches == same_field(actual, expected),
 {
     match actual {
-        Some(value) => <&str>::exec_eq(value, expected),
+        Some(value) => value == expected,
         None => false,
     }
 }
@@ -37,7 +36,7 @@ pub fn admit_context(
     ensures admitted == (digest@ == expected_digest@ && schema == Some(2u64)
         && same_field(candidate, expected_candidate) && same_field(base, expected_base)),
 {
-    <&str>::exec_eq(digest, expected_digest) && schema == Some(2u64)
+    digest == expected_digest && schema == Some(2u64)
         && context_field_matches(candidate, expected_candidate)
         && context_field_matches(base, expected_base)
 }

@@ -6,8 +6,6 @@ use vstd::prelude::verus;
 #[cfg(verus_keep_ghost)]
 use vstd::prelude::*;
 
-use vstd::contrib::exec_spec::ExecSpecEq;
-
 #[cfg(verus_keep_ghost)]
 #[path = "transition.rs"]
 pub mod transition;
@@ -74,7 +72,7 @@ fn test_passed(status: Option<&str>) -> (passed: bool)
     ensures passed == (passed_status(status)),
 {
     match status {
-        Some(status) => <&str>::exec_eq(status, "passed"),
+        Some(status) => status == "passed",
         None => false,
     }
 }
@@ -91,7 +89,7 @@ fn preserves_obligation(request: Option<&str>, receipt: Option<Option<&str>>) ->
 {
     match (request, receipt) {
         (None, Some(None)) => true,
-        (Some(wanted), Some(Some(actual))) => <&str>::exec_eq(wanted, actual),
+        (Some(wanted), Some(Some(actual))) => wanted == actual,
         _ => false,
     }
 }

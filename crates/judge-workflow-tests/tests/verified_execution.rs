@@ -5,7 +5,7 @@ mod freshness;
 #[path = "../../judge-workflow/src/verified_execution.rs"]
 mod policy;
 
-use vstd::{contrib::exec_spec::ExecSpecEq, prelude::*};
+use vstd::prelude::*;
 
 #[cfg(verus_keep_ghost)]
 use vstd::string::StringSliceAdditionalSpecFns;
@@ -67,7 +67,7 @@ fn expect_code(actual: &str, expected: &str)
         vstd::utf8::encode_utf8_decode_utf8(actual@);
         vstd::utf8::encode_utf8_decode_utf8(expected@);
     }
-    let same = <&str>::exec_eq(actual, expected);
+    let same = actual == expected;
     expect(same);
 }
 

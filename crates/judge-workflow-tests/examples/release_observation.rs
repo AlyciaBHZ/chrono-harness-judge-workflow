@@ -1,6 +1,5 @@
 //! Admission of the error observed from the release binary's observation-age probe.
 #![allow(unexpected_cfgs)]
-use vstd::contrib::exec_spec::ExecSpecEq;
 #[cfg(not(verus_keep_ghost))]
 use vstd::prelude::verus;
 #[cfg(verus_keep_ghost)]
@@ -10,7 +9,7 @@ verus! {
 pub fn accepts(exit: &str, diagnostic: &str) -> (accepted: bool)
     ensures accepted == (exit@ == "2"@ && diagnostic@ == "E_BRANCH_CONTEXT: missing observed_at"@),
 {
-    <&str>::exec_eq(exit, "2") && <&str>::exec_eq(diagnostic, "E_BRANCH_CONTEXT: missing observed_at")
+    exit == "2" && diagnostic == "E_BRANCH_CONTEXT: missing observed_at"
 }
 }
 
