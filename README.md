@@ -25,3 +25,5 @@ workflow 使用宿主固定的 `chrono-judge-routes` 核对原始执行计划和
 本仓的生产清单、测试清单和锁文件仅引用本仓与第三方 Rust 包。完整判官从启动环境的 PATH 选择宿主安装的 `chrono-harness`。接受请求后，工作流判官核对该文件的 SHA-256 与请求中的 runner 摘要，随后使用固定的安装路径 读取固定 Git 事实、核对封存请求和原进程回执，并在交付复核期间保护原件。分支有效期查询仍可单独使用。两个提交端点、注册的工具和 SHA-256、证书中的结果摘要及各判官的原始进程继续参与集成与交付判定。
 
 交付证书按 registration 返回的有效输入标识核对摘要。无标识字段时核对端点摘要，标记为 `chrono-effective-input-identity/v2` 时核对标识、schema 和端点的联合摘要；未知标识报错。
+
+新功能或公开行为变化在实现 PR 中同步更新对应条款及验收依据。可按稳定 ID 查阅依赖及已登记的版本记录。[本产品规范](spec/catalog.json) · [版本与发布规范](https://github.com/chrono-harness/chrono-harness-main/blob/dev/spec/versions.md)
