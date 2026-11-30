@@ -1,0 +1,131 @@
+{
+  "schema": 1,
+  "repository": "chrono-harness/chrono-harness-judge-workflow",
+  "requirements": [
+    {
+      "id": "judge-workflow/section-10",
+      "title": "10. dev、integration 与过期分支",
+      "requires": [],
+      "text": "## 10. dev、integration 与过期分支\n\n现役 `chrono-worktree start` 按宿主 `.chrono-harness/worktree.json`、五份登记及实际远端抓取结果创建新工作树，记录固定 base/tree、分支、开始时间和真实 Git 回执。它只生产操作结果，不产生新鲜度、integration 或治理通过判词；后续仍调用相同的登记 check 入口。创建失败保留工作和身份供恢复，不重置已有分支或删除已有目录。实际合同与当前恢复、PR、合并边界见 [worktree 合同](docs/worktree.md)。\n\n创建与本地输入准备获取基线时，只采用本轮明确的临时 fetch 目标，不更新共享远端跟踪引用。共享引用陈旧不妨碍取得最新远端基线；实际获取失败仍保留原始结果。\n\n源码增加 可选的 `automatic_cleanup`：宿主在 `.chrono-harness/` 登记版本化政策、准确产物路径／处置、存活协调锚、固定保留分支与可选删分支；未采用的旧配置保持显式维护语义。成功 start/reconstruct 自动登记实际 birth，并持久保存本目标责任后非阻塞请求统一维护；finish 是调用方加入任务并确认完成／落地后的固定交接，运行时观察当前身份、固定保留 OID、产生不可覆盖终态回执后交接维护责任并非阻塞发送事件；独立命令 maintain 与 OS 事件共用统一执行者。\n\n登记消费操作通过 use 复用现有进程 owner 与小型持久使用保护，和 finish／删除同步；任意未登记后台写入仍归调用方加入。缓存处置复用现役产物 owner，不推断语言或目录。宿主须明确登记普通释放即可处置的临时产物，以及跨操作复用缓存；普通 bootstrap／check／use 返回不得提前删除后一类缓存。复用缓存由明确 finish、实际检出处置，或采用年龄政策的显式维护在核实超过删除阈值、保全源码并排除使用后回收；bin 或必要证据保留检出时，合格到期缓存仍可独立回收。finish 释放应可持久恢复且不授权删除后续代际。未解决证据、脏源码及未保留提交保留 checkout，只清准确授权的可重建输出。整树清理继续委托原 Cleanup 保留合同。原失败、部分效果、缺失／中断及漂移均据实保留；统一维护的退出与采用边界见 §10.1，掉电事务或通用证据归档平台仍未建立。\n\n主宿主政策保留 state/bin，默认 cache-only；真实宿主 terminal 事件与 Git/GitHub 落地归调用方。完整格式与限界见 [自动生命周期清理](docs/worktree.md#opt-in-automatic-lifecycle-cleanup)。\n\n自动生命周期重试及显式 `recover`／`cleanup-fetch` 以 `chrono-worktree-retained-input/v1` 引用保留的原始证据，绑定协调宿主、相对 state 路径、摘要、长度及 receipt／原始 bytes 格式。不可变回执直接引用，部分或未封口结果的原字节独立保留；沿合同明确列出的引用核验原件，缺失、改写、绑定错误或符号链接拒绝处置。不得逐层嵌入历史正文导致重试报告递归膨胀，不把保留未知结果改判为成功，不改写既有原件。父报告按现有逐输出保留关系保护所引用的原件；具体字段及消费规则见 worktree 合同。\n\n现役 `chrono-worktree reconstruct` 接收固定旧 base/candidate 和完整逐路径 carry/retire 计划，复用 创建新工作树后重新应用所选 DELTA；成功仅表示已得到暂存树，冲突保留实际失败与锁，旧工作不删除。AI 仍须检查变化是否必要、修复冲突及登记、提交候选，再运行现役统一检查。工具不自动判断语义必要性，也不复制旧检查或 integration 成功。\n\n现役维护入口复用同一宿主工作树配置与登记。`recover` 绑定原失败报告、实际工作树与锁、AI 显式给出的 HEAD 和已解决 index tree；验证后释放原锁，原失败不改写。`cleanup` 按显式路径／分支／HEAD、保留分支及逐项产物处置清理已保存工作。源码现先核所有选中产物为两端登记的非跟踪真实目录，且不含候选树已跟踪路径；在自有锁内单独删除这些产物，再由有时限的 Git 移除 checkout。\n\n逐项报告已缺失、尝试未核实或已核实缺失；文件系统删除不继承 Git 子进程时限，调用方须在宿主作业生命周期中运行。产物阶段失败保留锁及源码，协调后用既有恢复入口和显式重试继续；不承诺并发或掉电事务，也不保证任意规模的源码移除均不超时。最后核对实际移除并用期望 OID 删除可选分支；部分失败如实保留，明确允许缺失工作树的计划可继续重试。不从目录、语言、年龄推断回收对象，也不替代相同的 check 入口。\n\n`cleanup-fetch` 只清理原失败 start／reconstruct 回执绑定的临时 fetch ref，要求固定本地保留分支包含期望 commit，并以期望 OID 删除、核对缺失及部分效果。源码现已在 checkout／锁操作及 fetch 前分别保留不可覆盖的 intent；`recover-interrupted` 核对当前工作树并解锁，`cleanup-fetch-interrupted` 按固定保留分支清理该 intent 绑定的临时 ref，均保留原结果的缺失或原始字节并标原操作结果未知。\n\n调用 AI 须先确认原进程已停止；终态回执仍用普通维护入口，intent 不是操作成功证明。这些入口不重建损坏元数据；显式重建见下款，PR／合并编排仍未完成。格式与边界见 [维护合同](docs/worktree.md#registered-recovery-and-cleanup)。\n\n公开 beta.11 提供 `inspect-rebind`／`rebind`：旧收据、intent 或 linked-worktree 元数据缺失／损坏时，由 AI 显式登记现有目标目录、已有工作分支及 HEAD、要采用的 index tree、原元数据成员、全新备份和 donor 路径。观察只为该范围生成文件内容／mode／字面链接身份，不发现依赖或推断丢失的原索引。\n\n执行前绑定观察和计划、保留 intent，将原 gitfile 与残存元数据保存在登记 state 中，再用同一 Git 创建 locked/no-checkout donor、应用显式 index tree 并 repair 指针；成功须核可见工作、备份、分支及索引，随后释放锁。原操作结果始终未知；重建成功不代表检查或治理通过。\n\n普通失败保留实际输出、阶段、备份和部分效果；已附着且仍持原锁的失败可经既有 `recover` 在 AI 解决工作后释放，源码新增 `resume-rebind`：以原 intent、原计划和明确观察的缺失／部分／失败结果，复用保留与附着步骤完成续跑；原结果与工作保持，冲突报错，完成不追认原成功，beta.15 开始包含此入口。备份 rename 要求同文件系统，不保证并发或掉电事务。\n\n这两个入口已通过 beta.11 的原生发布测试与公开混合宿主消费验证；完整格式与边界见 [元数据重建](docs/worktree.md#explicit-metadata-rebind)。\n\n所有交付最终进入 dev；feature 与 integration 均从当时最新 dev 创建。\n\n宿主默认采用[并行验收、按依赖合并](docs/merging.md)：GitHub 关闭 strict，保留必需汇总检查；PR 验固定合并树，目标 push 验完整实际落地 DELTA。独立 PR 不按编号或创建时间排队，也不因 dev 单纯推进而强制追平或全部重验。检查后形成的新落地树由 push 检测并及时修复；这个默认不承诺严格同树。需要该保证的操作须另行登记并实证其合并执行方案。\n\n下述新鲜度阈值及精确 integration 凭据是显式 full 工作流的合同；本仓仍为 proposed，不是默认 scoped CI 已启用的合并门禁。不能据此重新要求所有普通 PR 串行追平。\n\n现役源码新增 `cleanup-remote`，按显式计划与登记 remote 核对唯一 push URL、工作分支期望 OID、本地固定提交对象及远端目标提交，复用 ancestor／same-tree 保留检查，以精确 OID lease 删除并核对远端缺失。真实退出、部分效果与显式缺失重试分别报告；不清理本地工作，不推断 PR 或治理成功。目标引用、配置与服务器观察不构成原子事务；目标在删除期间变化可导致删除后的失败。该入口已包含在公开 beta.10，合同见 [远端分支退役](docs/worktree.md#remote-branch-retirement)。\n\nworkflow 当前草案阈值：落后 dev **超过 3 个提交**，或本分支年龄 **超过 24 小时**，\n任一成立即 E_BRANCH_STALE；等于阈值仍允许。二者在 workflow.json 可配置。\nbehind 是 fork_point 到 context.dev_tip 的提交数；年龄为 observed_at − branch_started_at。\nfork_point 必须是 branch/candidate 与 dev 的共同祖先；负年龄或不完整记录是输入错误。\n分支名匹配受登记前缀，dev 上的合并结果以其已登记来源分支 context 判定。\n\n过期后 AI 自主保留旧分支为恢复点，将尚未保存工作先落在旧分支或外部补丁，\n获取 dev，创建新名字 `feature/<task>-r2` 或 `integration/<task>-r2`，从最新 dev 开始。\n逐项重新应用仍有必要的变化，解决冲突和需求漂移；不能把旧分支 merge 进新分支假装新鲜。\n重新登记输入、构建、测试并生成新报告；旧报告与旧 integration 证据失效。\n旧分支仅作可回退材料，完成前不删除工作；该流程不要求人介入。\n\n判官语义/绑定改动或 stability 路径变动：先创建 新的 integration 分支，组合拟交付完整变化。\nintegration 上执行同一 check 指令与注册稳定性测试；成功报告作为 integration 证据。\nworkflow 判官在显式 integration run_kind 上标记 `integration_run`，执行所需测试后生成证据，\n不会递归要求本轮先提供自身成功证据；feature/dev 交付才消费已完成的 integration 证据。\n纯普通变化在 feature 验证后可进入 dev；AI 可显式新增 stability 登记扩大测试需求。\n\nintegration.json 为 `{schema_version, base, candidate_tree, registry_digest, executables,``tools, environment, effective_inputs, required_tests, results_digest, branch_ref, fork_point, branch_started_at, observed_at, status}`。\n\n绑定 base、候选 tree、两端登记摘要、执行二进制/完整工具链、有效输入与环境、所需测试及结果摘要。证据放 state，不纳入 tree，从而不发生“报告包含自身提交摘要”的循环。进入 dev 前最终 candidate tree 必须完全等于测试 tree，base 必须仍是最新获取的 dev。允许 commit OID 因合并元数据不同而变，只要 tree/base/其他绑定字段相同；报告写明映射。\n\n若合并冲突处理改变 tree 或 dev 推进，重新建立 integration 候选并测试，不能复用旧绿灯。缺失、失败、过期或绑定不匹配证据分别为 E_INTEGRATION_REQUIRED / E_INTEGRATION_MISMATCH。证据额外保留 producer 身份和 proof 中的实际 context、plan、results、inputs 与判官进程。交付必须同时取得发布该证据摘要的成功完成 runner 报告；未完成进程留下的证据不能使用。\n\n输入比较只规范化宿主路径与允许变化的候选 commit 身份，保留原始证据；交付仍执行选中测试。报告来自可信但可能出错的 AI/runner；摘要用于识别误用，不设计对抗 AI 的授权系统。\n\n",
+      "origin": [
+        906,
+        971
+      ],
+      "scope": "现场 Git 与 GitHub 是当前状态来源。保留受时限约束的 PR 提醒以及滚动日志。",
+      "evidence": [
+        "https://github.com/chrono-harness/chrono-harness-main/issues/15#issuecomment-7216802916"
+      ]
+    },
+    {
+      "id": "judge-workflow/scenario-017",
+      "title": "引擎稳定性",
+      "requires": [
+        "judge-workflow/issue-13",
+        "judge-mixed/issue-8"
+      ],
+      "text": "| 产品自举 engine 源码变更、无 policy 修改 | stability 触发 integration，不自动归为混合规则修改 |\n",
+      "origin": [
+        1132,
+        1132
+      ],
+      "evidence": [
+        "https://github.com/chrono-harness/chrono-harness-judge-workflow/issues/13",
+        "https://github.com/chrono-harness/chrono-harness-judge-mixed/issues/8",
+        "https://github.com/chrono-harness/chrono-harness-judge-workflow/issues/34#issuecomment-7163229746"
+      ]
+    },
+    {
+      "id": "judge-workflow/scenario-018",
+      "title": "政策要求集成",
+      "requires": [
+        "judge-workflow/issue-13",
+        "judge-mixed/issue-8"
+      ],
+      "text": "| policy 或 stability 变更缺 integration | E_INTEGRATION_REQUIRED；AI 自主建立 integration |\n",
+      "origin": [
+        1133,
+        1133
+      ],
+      "evidence": [
+        "https://github.com/chrono-harness/chrono-harness-judge-workflow/issues/13",
+        "https://github.com/chrono-harness/chrono-harness-judge-mixed/issues/8",
+        "https://github.com/chrono-harness/chrono-harness-judge-workflow/issues/13#issuecomment-7162591483"
+      ]
+    },
+    {
+      "id": "judge-workflow/scenario-019",
+      "title": "集成绑定变化",
+      "requires": [
+        "judge-workflow/issue-13",
+        "judge-mixed/issue-8"
+      ],
+      "text": "| integration 已通过但最终 tree 或 base 改变 | E_INTEGRATION_MISMATCH；重测 |\n",
+      "origin": [
+        1134,
+        1134
+      ],
+      "evidence": [
+        "https://github.com/chrono-harness/chrono-harness-judge-workflow/issues/13",
+        "https://github.com/chrono-harness/chrono-harness-judge-mixed/issues/8",
+        "https://github.com/chrono-harness/chrono-harness-judge-workflow/issues/13#issuecomment-7162591483"
+      ]
+    },
+    {
+      "id": "judge-workflow/scenario-020",
+      "title": "分支过时",
+      "requires": [
+        "judge-workflow/issue-13"
+      ],
+      "text": "| feature/integration 落后 4 提交或年龄 25 小时 | E_BRANCH_STALE；从最新 dev 重建 |\n",
+      "origin": [
+        1135,
+        1135
+      ],
+      "evidence": [
+        "https://github.com/chrono-harness/chrono-harness-judge-workflow/issues/13",
+        "https://github.com/chrono-harness/chrono-harness-judge-workflow/issues/13#issuecomment-7162761854"
+      ]
+    },
+    {
+      "id": "judge-workflow/scenario-021",
+      "title": "阈值相等",
+      "requires": [
+        "judge-workflow/issue-13"
+      ],
+      "text": "| 恰落后 3 提交、年龄 24 小时 | 不因阈值本身拒绝，其他要求仍适用 |\n",
+      "origin": [
+        1136,
+        1136
+      ],
+      "evidence": [
+        "https://github.com/chrono-harness/chrono-harness-judge-workflow/issues/13",
+        "https://github.com/chrono-harness/chrono-harness-judge-workflow/issues/13#issuecomment-7129101940",
+        "https://github.com/chrono-harness/chrono-harness-judge-workflow/issues/13#issuecomment-7129239852"
+      ]
+    },
+    {
+      "id": "judge-workflow/section-workflow-history",
+      "title": "工作流历史输入边界",
+      "requires": [],
+      "text": "当前 FILEMAP v2 执行及 workflow v2／v3 历史 profile 约定见[执行说明](docs/execution.md)。Config 支持 v1 及明确存在状态的 v2／v3／v4，projects 支持 v1／v2，judges 用 v1。Workflow v3 按两端精确 schema 版本选择登记的宿主 decoder，含保留旧输入语义的 config v1→v2 兼容验证；它不自动写宿主配置，严格旧 v1 Reader 会拒绝新字段。\n\n本仓 `workflow.json` 的 `historical_profiles` 为空，旧宿主专用 decoder 及其样本、对象获取和迁移测试已退役。通用转换接口的当前登记和验证边界由[执行说明](docs/execution.md#历史格式转换与按范围-ci)维护；已完成的宿主迁移过程归 Git／PR 历史，不产生继续维护旧路径的义务。\n\n",
+      "origin": [
+        1247,
+        1250
+      ]
+    },
+    {
+      "id": "judge-workflow/issue-13",
+      "title": "在采用 full 工作流的宿主验收分支阈值和 integration 交付凭据",
+      "requires": [
+        "judge-workflow/section-10",
+        "worktree/section-10-2"
+      ],
+      "text": "在采用 full 工作流的宿主验收分支阈值和 integration 交付凭据",
+      "evidence": [
+        "https://github.com/chrono-harness/chrono-harness-judge-workflow/issues/13",
+        "https://github.com/chrono-harness/chrono-harness-main/issues/15#issuecomment-7216802916"
+      ]
+    }
+  ],
+  "deliveries": []
+}
