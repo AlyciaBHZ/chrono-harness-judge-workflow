@@ -89,6 +89,11 @@ pub fn native_compiler_check() -> &'static str {
     include_str!("../native-check.sh")
 }
 
+/// The deployed CI bootstrap is an input to the host checks.
+pub fn deployed_ci_installer() -> (source: &'static str) {
+    include_str!("install.sh")
+}
+
 pub fn deployed_tool_installer() -> (source: &'static str) {
     include_str!("../install-tools.sh")
 }
@@ -113,6 +118,19 @@ mod native {
         let selection = script.find(selector).expect("registered Cargo selector");
         let verification = script.find(source_check).expect("registered source check");
         assert!(selection < verification);
+    }
+
+    #[test]
+    fn hosted_installer_consumes_the_fixed_component_executables() {
+        let source = deployed_ci_installer();
+        assert!(source.contains(r#"chrono-ci) executable=${CHRONO_CI_EXECUTABLE:?"#));
+        assert!(source.contains(
+            r#"chrono-host-bootstrap) executable=${CHRONO_CI_HOST_BOOTSTRAP_EXECUTABLE:?"#
+        ));
+        assert!(
+            source.contains(r#""$RUNNER_TEMP"/chrono-component.*/"$tool") test -x "$executable""#)
+        );
+        assert!(source.contains(r#"ln -sfn "$executable" ".chrono-harness/bin/$tool""#));
     }
 
     #[test]
