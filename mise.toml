@@ -1,0 +1,6 @@
+[tools."http:chrono-judge-workflow"]
+version = "0.1.11"
+bin = "chrono-judge-workflow"
+[tools."http:chrono-judge-workflow".platforms]
+linux-x64 = { url = "https://github.com/chrono-harness/chrono-harness-judge-workflow/releases/download/v0.1.11/chrono-judge-workflow-linux-x86_64", checksum = "sha256:57237848eae4a2db4ec5548c7e99d456a40e3d271b8fd2155e6a359c767286b7" }
+macos-arm64 = { url = "https://github.com/chrono-harness/chrono-harness-judge-workflow/releases/download/v0.1.11/chrono-judge-workflow-macos-aarch64", checksum = "sha256:7e5802a882c4e3df172bd31e103079a0deb0aea65f81350c5fbf89f87e787daa" }
