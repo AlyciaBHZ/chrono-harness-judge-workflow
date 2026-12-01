@@ -13,6 +13,45 @@ use vstd::string::StringSliceAdditionalSpecFns;
 #[cfg(verus_keep_ghost)]
 use vstd::vpanic as panic;
 
+#[cfg(not(verus_keep_ghost))]
+fn version_command() -> std::process::Command {
+    let cli = std::env::var_os("CHRONO_WORKFLOW_TEST_CLI")
+        .expect("the native check supplies the built chrono-judge-workflow path");
+    let mut command = std::process::Command::new(cli);
+    command.arg("--version");
+    command
+}
+
+#[cfg(not(verus_keep_ghost))]
+#[test]
+fn version_writes_the_complete_line_to_stdout() {
+    let manifest: toml::Table = include_str!("../../judge-workflow/Cargo.toml")
+        .parse()
+        .unwrap();
+    let version = manifest["package"]["version"].as_str().unwrap();
+    let output = version_command().output().unwrap();
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    assert_eq!(
+        output.stdout,
+        format!("chrono-judge-workflow {version}\n").as_bytes()
+    );
+    assert!(output.stderr.is_empty(), "{output:?}");
+}
+
+#[cfg(not(verus_keep_ghost))]
+#[test]
+fn version_reports_a_broken_stdout_pipe() {
+    let (reader, writer) = std::io::pipe().unwrap();
+    drop(reader);
+    let output = version_command().stdout(writer).output().unwrap();
+    assert_eq!(output.status.code(), Some(2), "{output:?}");
+    let reason = std::io::Error::from_raw_os_error(libc::EPIPE);
+    assert_eq!(
+        output.stderr,
+        format!("chrono-judge-workflow --version: write stdout: {reason}\n").as_bytes()
+    );
+}
+
 verus! {
 
 #[cfg(verus_keep_ghost)]
