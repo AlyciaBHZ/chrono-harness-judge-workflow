@@ -1,0 +1,70 @@
+name: Prepare workflow 108 worktree evidence
+on:
+  push:
+    branches: [ci/108-worktree-origin]
+permissions:
+  contents: read
+jobs:
+  prepare:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: 8832faafb510fc86ad5a7f2fa20ebf6d8e6e2e9d
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.chrono-harness/ci/fixed-components
+      - name: Install the registered tools in the owner checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustup show active-toolchain
+          /bin/sh .chrono-harness/ci/install.sh
+      - name: Start the integration worktree at the upstream development commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="$PWD/.chrono-harness/bin:$PATH"
+          git fetch --no-tags origin refs/heads/integration/108-landed-admission
+          test "$(git rev-parse FETCH_HEAD)" = 54ad9ed5f28ee5ce6043f52f370db363a03a5343
+          chrono-worktree start --host-root "$PWD" --config .chrono-harness/worktree.json --kind integration --name 108-landed-admission --path "$RUNNER_TEMP/workflow-108"
+          cd "$RUNNER_TEMP/workflow-108"
+          test "$(git rev-parse HEAD)" = 8832faafb510fc86ad5a7f2fa20ebf6d8e6e2e9d
+          git merge --ff-only 54ad9ed5f28ee5ce6043f52f370db363a03a5343
+      - name: Capture and check the canonical local candidate on the registered macOS runner
+        shell: bash
+        env:
+          CHRONO_CHECK_SOURCE: local
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/workflow-108"
+          set +e
+          ./check.sh
+          code=$?
+          set -e
+          if [ "$code" -ne 0 ]; then
+            python3 - <<'PRINT'
+          import json, pathlib
+          for p in pathlib.Path('.chrono-harness/state').glob('run-*.json'):
+              d=json.loads(p.read_bytes())
+              for judge in d.get('judges',[]):
+                  if judge.get('id')=='projects':
+                      print(json.dumps(judge.get('response'), ensure_ascii=False)[-30000:])
+          PRINT
+          fi
+          exit "$code"
+      - name: Export the native worktree origin
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/workflow-108"
+          .chrono-harness/bin/chrono-ci worktree-origin --context .chrono-harness/state/local/context.json | tee "$RUNNER_TEMP/workflow-108-origin.txt"
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: workflow-108-origin
+          path: ${{ runner.temp }}/workflow-108-origin.txt
+          if-no-files-found: error
+          retention-days: 1
