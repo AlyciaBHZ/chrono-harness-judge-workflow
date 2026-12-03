@@ -1,4 +1,6 @@
 //! Producer branch metadata shared by the integration writer and delivery reader.
+//! The certificate preserves the producer branch, fork point and observation times
+//! so a later delivery can compare the same fields against the retained integration run.
 #![allow(unexpected_cfgs)]
 use vstd::contrib::exec_spec::ExecSpecSeqIsPrefixOf;
 #[cfg(not(verus_keep_ghost))]

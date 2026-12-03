@@ -48,7 +48,7 @@ unavailable)
     ;;
 esac
 
-set -- chrono-harness chrono-worktree chrono-diagnostics chrono-ci chrono-judge-ci chrono-judge-routes chrono-judge-registration chrono-judge-projects chrono-judge-filemap chrono-judge-mixed chrono-host-bootstrap verus
+set -- chrono-harness chrono-worktree chrono-diagnostics chrono-ci chrono-judge-ci chrono-judge-routes chrono-judge-registration chrono-judge-projects chrono-judge-filemap chrono-judge-mixed chrono-host-bootstrap verus chrono-inputs chrono-judge-cost chrono-judge-workflow
 mkdir -p .chrono-harness/bin
 for tool do
     executable=
@@ -59,7 +59,6 @@ for tool do
             chrono-diagnostics) executable=${CHRONO_CI_DIAGNOSTICS_EXECUTABLE:?missing fixed chrono-diagnostics from the installation Action} ;;
             chrono-judge-ci) executable=${CHRONO_CI_JUDGE_CI_EXECUTABLE:?missing fixed chrono-judge-ci from the installation Action} ;;
             chrono-judge-routes) executable=${CHRONO_CI_JUDGE_ROUTES_EXECUTABLE:?missing fixed chrono-judge-routes from the installation Action} ;;
-            chrono-judge-registration) executable=${CHRONO_CI_JUDGE_REGISTRATION_EXECUTABLE:?missing fixed chrono-judge-registration from the installation Action} ;;
             chrono-judge-projects) executable=${CHRONO_CI_JUDGE_PROJECTS_EXECUTABLE:?missing fixed chrono-judge-projects from the installation Action} ;;
             chrono-judge-filemap) executable=${CHRONO_CI_JUDGE_FILEMAP_EXECUTABLE:?missing fixed chrono-judge-filemap from the installation Action} ;;
             chrono-judge-mixed) executable=${CHRONO_CI_JUDGE_MIXED_EXECUTABLE:?missing fixed chrono-judge-mixed from the installation Action} ;;
