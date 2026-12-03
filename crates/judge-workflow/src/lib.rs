@@ -59,6 +59,7 @@ use crate::verified_execution::{GlobalMode, VerdictMode};
 #[cfg(not(verus_keep_ghost))]
 pub use branch::{
     branch, check_observation_age, current_observation_age, landed_admission, observation_age,
+    published_round,
 };
 #[cfg(not(verus_keep_ghost))]
 mod facts;
@@ -140,14 +141,8 @@ fn evaluate(
     ) {
         return Err("E_BRANCH_CONTEXT: workflow requires matching explicit v2 context".into());
     }
-    let admission = branch::accepted_landing(req, reader, &ctx, &b.workflow)?;
-    let mut state = branch::with_reader(
-        reader,
-        &req.candidate.commit,
-        &ctx,
-        &b.workflow,
-        admission.as_ref(),
-    )?;
+    let round = branch::native_round(req, reader, &ctx, &b.workflow)?;
+    let mut state = branch::with_reader(reader, &req.candidate.commit, &ctx, &b.workflow, &round)?;
     let observation = &req.observations["preparation"]["result"]["evidence"]["current_observation"];
     if !observation.is_null() {
         if !verified_branch::context_field_matches(

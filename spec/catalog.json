@@ -42,7 +42,8 @@
       "behavior": "使用宿主登记的目标分支、稳定性路径和新鲜度政策判断本次候选。须集成时，核对实际 integration_run 的基线、候选树、登记摘要、执行物及测试结果。",
       "acceptance": [
         "缺少集成证据返回 E_INTEGRATION_REQUIRED，绑定不符返回 E_INTEGRATION_MISMATCH，超过已登记年龄或提交阈值时报 E_BRANCH_STALE。",
-        "根据宿主显式阈值和固定观察决定是否需重新验证。PR 和异步检查期间维护候选身份；无关工作继续按各自依赖交付。"
+        "根据宿主显式阈值和固定观察决定是否需重新验证。PR 和异步检查期间维护候选身份；无关工作继续按各自依赖交付。",
+        "选择 GitHub 分支发布来源时，普通投稿的集成身份取自固定 PR 的原始检测和双亲提交，落地取自被接纳 PR 的回执；来源和原件不匹配时失败。"
       ],
       "details": "start 用宿主登记的安全工作树与临时 fetch ref 固定基线、树、分支和开始时间。reconstruct 使用显式 carry/retire 计划重建选中 DELTA；冲突时保留旧工作、锁、index 和原始失败。在采用 automatic_cleanup 的宿主，临时产物与跨操作复用缓存分别登记，活跃读写者持有使用保护。recover 核验原报告、工作树、锁、HEAD 和已解决 index tree。cleanup-fetch 只用期望 OID 处理原临时 ref 并复核缺失。发生中断时以原 intent 区分已完成、部分写入和未知。rebind 先保全实际 gitfile、残存元数据、工作区及显式 index，再 repair。resume-rebind 沿原计划续跑。所有者判断终态时保留实际存活使用方与受保护业务路径；不能将状态清理或暂存树等同于已合并。",
       "requires": []

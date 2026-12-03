@@ -99,6 +99,19 @@ pub fn select_source_kind(
     }
 }
 
+/// A native merge round belongs to the target host even when a contributor's fork
+/// has a source branch with the same name as the target. CI validates the repo pair.
+pub fn integration_source(feature: bool, integration: bool, target: bool,
+    publication_declared: bool, native_publication: bool) -> (kind: Option<SourceKind>)
+    ensures kind == if publication_declared != native_publication { None }
+        else if native_publication { Some(SourceKind::Integration) }
+        else { source_kind(feature, integration, target) },
+{
+    if publication_declared != native_publication { None }
+    else if native_publication { Some(SourceKind::Integration) }
+    else { select_source_kind(feature, integration, target) }
+}
+
 /// A branch is fresh with respect to the registered commit-count limit when
 /// its measured distance does not exceed that limit.
 pub open spec fn behind_within_limit(behind: usize, max_behind: usize) -> bool {
