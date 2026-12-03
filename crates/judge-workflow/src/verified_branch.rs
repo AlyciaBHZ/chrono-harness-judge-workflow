@@ -41,6 +41,13 @@ pub fn admit_context(
         && context_field_matches(base, expected_base)
 }
 
+/// The original native admission must occur during the lifetime of its worktree.
+pub fn ordered_admission(birth: i128, admission: i128, landing: i128) -> (valid: bool)
+    ensures valid == (birth <= admission && admission <= landing),
+{
+    birth <= admission && admission <= landing
+}
+
 pub enum ObservationFailure { Stale, Invalid }
 
 pub fn observation_exit(failure: ObservationFailure) -> (code: u8)

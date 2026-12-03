@@ -1,5 +1,8 @@
 //! Independent boundary expectations for branch source-kind admission.
 #![allow(unexpected_cfgs)]
+#[cfg(verus_keep_ghost)]
+#[path = "observation_age.rs"]
+mod observation_age;
 #[path = "../../judge-workflow/src/verified_branch.rs"]
 mod policy;
 #[path = "../examples/release_observation.rs"]
