@@ -932,31 +932,6 @@
       }
     },
     {
-      "path": "crates/judge-workflow/src/certificate.rs",
-      "owner": "judge-workflow",
-      "surface": "product",
-      "cost": "unmeasured",
-      "edges": [
-        {
-          "kind": "test-execution",
-          "to": "test:judge-workflow-tests"
-        }
-      ],
-      "verification": {
-        "role": "program",
-        "roots": [
-          {
-            "path": "crates/judge-workflow/src/verified_certificate.rs",
-            "operation": "verify.judge-workflow-certificate"
-          },
-          {
-            "path": "crates/judge-workflow-tests/tests/verified_certificate.rs",
-            "operation": "verify.judge-workflow-certificate-tests"
-          }
-        ]
-      }
-    },
-    {
       "path": "crates/judge-workflow/src/evidence.rs",
       "owner": "judge-workflow",
       "surface": "product",
