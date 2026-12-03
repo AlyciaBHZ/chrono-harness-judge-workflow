@@ -1,6 +1,6 @@
 [package]
 name = "chrono-judge-workflow"
-version = "0.1.11"
+version = "0.1.12"
 edition = "2024"
 publish = false
 
@@ -22,7 +22,7 @@ path = "../../.chrono-harness/ci/setup_retention.rs"
 hex = "0.4"
 digest-io = "0.1"
 libc = "0.2"
-vstd = "=0.0.0-2026-11-22-0344"
+vstd = "=0.0.0-2026-11-29-0413"
 sha2 = "0.11"
 serde_jcs = "=0.4.0"
 serde = { version = "1", features = ["derive"] }

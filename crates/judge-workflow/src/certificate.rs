@@ -278,6 +278,13 @@ pub fn consume(
                 );
             }
         }
+        let report = match report.get("report_encoding") {
+            None => report,
+            Some(encoding) if encoding == "chrono-scoped-report/v1" => {
+                req.evidence(value!({"operation":"expand-scoped-report","report":report}))?
+            }
+            Some(_) => return Err("unsupported producer report encoding".into()),
+        };
         if !verified_certificate::admit_report_status(report["status"].as_str())
             || !matching_values(&[
                 (&report["report_path"], &value!(report_path)),

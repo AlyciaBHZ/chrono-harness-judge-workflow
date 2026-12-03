@@ -1,4 +1,6 @@
 #![allow(unexpected_cfgs)]
+#[cfg(not(verus_keep_ghost))]
+use std::io::Write;
 use vstd::prelude::*;
 
 verus! {
@@ -25,12 +27,27 @@ pub fn select_command(first: Option<&str>, count: usize) -> (command: Command)
 }
 
 #[cfg(not(verus_keep_ghost))]
+fn output_status(result: Result<(), String>) -> std::process::ExitCode {
+    match result {
+        Ok(()) => std::process::ExitCode::SUCCESS,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr().lock(), "{error}");
+            2.into()
+        }
+    }
+}
+
+#[cfg(not(verus_keep_ghost))]
 fn main() -> std::process::ExitCode {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     match select_command(args.first().and_then(|value| value.to_str()), args.len()) {
         Command::Version => {
-            println!("chrono-judge-workflow {}", env!("CARGO_PKG_VERSION"));
-            return std::process::ExitCode::SUCCESS;
+            let mut stdout = std::io::stdout().lock();
+            let version = env!("CARGO_PKG_VERSION");
+            let result = writeln!(stdout, "chrono-judge-workflow {version}")
+                .and_then(|()| stdout.flush())
+                .map_err(|error| format!("chrono-judge-workflow --version: write stdout: {error}"));
+            return output_status(result);
         }
         Command::Usage => {
             eprintln!("E_USAGE: check-observation-age reads JSON from stdin");
@@ -46,16 +63,10 @@ fn main() -> std::process::ExitCode {
             };
         }
         Command::Evaluate => {
-            return match chrono_judge_workflow::evaluate_original(
+            return output_status(chrono_judge_workflow::evaluate_original(
                 std::io::stdin().lock(),
                 std::io::stdout().lock(),
-            ) {
-                Ok(()) => 0.into(),
-                Err(error) => {
-                    eprintln!("{error}");
-                    2.into()
-                }
-            };
+            ));
         }
         Command::Delegate => {}
     }
