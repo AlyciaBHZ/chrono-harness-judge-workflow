@@ -212,7 +212,7 @@ pub fn consume(
         }
         let mut now = old_ctx.clone();
         now["observed_at"] = ctx["observed_at"].clone();
-        if crate::branch::with_reader(reader, candidate, &now, &r.workflow, false)?["kind"]
+        if crate::branch::with_reader(reader, candidate, &now, &r.workflow, None)?["kind"]
             != "integration"
         {
             return Err("producer is not integration".into());
