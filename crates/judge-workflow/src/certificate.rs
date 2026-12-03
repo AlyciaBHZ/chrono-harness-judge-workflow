@@ -212,11 +212,6 @@ pub fn consume(
         }
         let mut now = old_ctx.clone();
         now["observed_at"] = ctx["observed_at"].clone();
-        if crate::branch::with_reader(reader, candidate, &now, &r.workflow, None)?["kind"]
-            != "integration"
-        {
-            return Err("producer is not integration".into());
-        }
         if let Some(observation) = observation {
             crate::branch::current_observation_age(old_ctx, &r.workflow, observation)?;
         }
@@ -452,6 +447,17 @@ pub fn consume(
             digest,
         ) {
             return Err("producer workflow result differs".into());
+        }
+        // The sealed producer record attests its original native round. Reuse its
+        // classification only after validating the producer request, process and output.
+        let round = crate::branch::NativeRound {
+            published: workflow["branch"]["source"] == "github-branch-publication",
+            landing: None,
+        };
+        if crate::branch::with_reader(reader, candidate, &now, &r.workflow, &round)?["kind"]
+            != "integration"
+        {
+            return Err("producer is not integration".into());
         }
         Ok(
             value!({"sha256":digest,"producer_report":report_path,"producer_report_sha256":sha256(&report_bytes),"producer_candidate":candidate,"consumer_candidate":req.candidate.commit,"candidate_tree":req.candidate.tree,"commit_metadata_mapped":candidate!=req.candidate.commit}),

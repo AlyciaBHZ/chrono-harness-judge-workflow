@@ -195,20 +195,142 @@ pub fn landed_admission(
     Ok(Some(admission.clone()))
 }
 
+/// Evidence selected by the detector and replayed from the actual native run.
 #[cfg(not(verus_keep_ghost))]
-pub fn accepted_landing(
+#[derive(Default)]
+pub(crate) struct NativeRound {
+    pub landing: Option<Value>,
+    pub published: bool,
+}
+
+#[cfg(not(verus_keep_ghost))]
+pub fn published_round(
+    ctx: &Value,
+    digest: &str,
+    target: &str,
+    report: &Value,
+    payload: &Value,
+    parents: &[String],
+) -> Result<(), String> {
+    let publication = &ctx["github_branch_publication"];
+    let detection = &report["detection"];
+    let run = &report["native_run"];
+    let observation = &detection["worktree_observation"];
+    let origin = &observation["origin"];
+    let invalid = "E_BRANCH_CONTEXT: published branch differs from the bound native run";
+    if report["schema"] != "chrono-ci-inputs/v1"
+        || report["initial"] != false
+        || detection["schema"] != "chrono-ci-detection/v2"
+        || detection["initial"] != false
+        || report["full_context"]["semantic_digest"] != digest
+        || report["base"] != ctx["base"]
+        || report["candidate"] != ctx["candidate"]
+        || ["event", "source", "base", "candidate", "event_head"]
+            .iter()
+            .any(|k| report[k].as_str().is_none_or(str::is_empty) || report[k] != detection[k])
+        || detection["repository"].as_str().is_none_or(str::is_empty)
+        || detection["repository"] != publication["target_repository"]
+        || payload["repository"]["full_name"] != detection["repository"]
+        || !same_native_run(run, detection)
+    {
+        return Err(
+            "E_BRANCH_CONTEXT: native detection differs from the checked range, repository or run"
+                .into(),
+        );
+    }
+    if !publication.is_object()
+        || origin["publication"] != *publication
+        || origin["source_context_sha256"] != crate::wire::digest(publication)?
+        || observation["observed_at"] != ctx["observed_at"]
+        || ctx["run_kind"] != "integration"
+        || ["branch_ref", "fork_point", "branch_started_at", "run_kind"]
+            .iter()
+            .any(|k| origin[k].as_str().is_none_or(str::is_empty) || origin[k] != ctx[k])
+        || publication["source_ref"] != ctx["branch_ref"]
+        || publication["target_ref"] != target
+        || (publication["source_ref"] == target
+            && publication["repository"] == publication["target_repository"])
+        || publication["published_at"] != ctx["branch_started_at"]
+        || publication["first_remote_commit"] != origin["source_head"]
+        || ["repository", "first_remote_commit", "target_commit"]
+            .iter()
+            .any(|k| publication[k].as_str().is_none_or(str::is_empty))
+        || ["publication_activity", "target_activity"]
+            .iter()
+            .any(|k| publication[k].as_u64().is_none_or(|id| id == 0))
+    {
+        return Err(
+            "E_BRANCH_CONTEXT: detector's publication differs from its original branch and target"
+                .into(),
+        );
+    }
+    match (report["event"].as_str(), report["source"].as_str()) {
+        (Some("pull_request"), Some("pr-workflow-merge-tree")) => {
+            let pr = &payload["pull_request"];
+            let [base, source] = parents else {
+                return Err(invalid.into());
+            };
+            if pr["number"].as_u64().is_none_or(|id| id == 0)
+                || pr["head"]["ref"] != ctx["branch_ref"]
+                || pr["head"]["repo"]["full_name"] != publication["repository"]
+                || pr["base"]["ref"] != target
+                || pr["base"]["repo"]["full_name"] != publication["target_repository"]
+                || pr["head"]["sha"] != *source
+                || report["event_head"] != *source
+                || report["base"] != *base
+                || !observation["pull_admission"].is_null()
+            {
+                return Err(invalid.into());
+            }
+        }
+        (Some("push"), Some("push-before-after")) => {
+            let admission = landed_admission(ctx, digest, target, report, payload)?
+                .ok_or("E_BRANCH_CONTEXT: accepted published PR is missing from the landing")?;
+            check_landed_parents(parents, ctx, &admission)?;
+        }
+        _ => return Err(invalid.into()),
+    }
+    Ok(())
+}
+
+#[cfg(not(verus_keep_ghost))]
+fn same_native_run(run: &Value, detection: &Value) -> bool {
+    run["repository"] == detection["repository"]
+        && run["run_id"] == detection["run_id"]
+        && detection["run_id"].as_u64().is_some_and(|id| id > 0)
+        && matches!((detection["run_attempt"].as_u64(),run["run_attempt"].as_u64()),
+                    (Some(detector),Some(job)) if detector > 0 && detector <= job)
+}
+
+#[cfg(not(verus_keep_ghost))]
+fn check_landed_parents(parents: &[String], ctx: &Value, admission: &Value) -> Result<(), String> {
+    match parents {
+        [before] if ctx["base"] == *before => Ok(()),
+        [before, source] if ctx["base"] == *before && admission["head"] == *source => Ok(()),
+        _ => Err(
+            "E_BRANCH_CONTEXT: landed parents differ from the accepted PR source or push base"
+                .into(),
+        ),
+    }
+}
+
+#[cfg(not(verus_keep_ghost))]
+pub(crate) fn native_round(
     req: &crate::wire::Request,
     reader: &facts::Reader,
     ctx: &Value,
     workflow: &Value,
-) -> Result<Option<Value>, String> {
+) -> Result<NativeRound, String> {
     let prep = &req.observations["preparation"]["result"];
     let evidence = &prep["evidence"];
-    if prep["source"] != "ci"
-        || evidence["event"] != "push"
-        || evidence["source"] != "push-before-after"
-    {
-        return Ok(None);
+    let published = ctx.get("github_branch_publication").is_some();
+    let landing = evidence["event"] == "push" && evidence["source"] == "push-before-after";
+    if prep["source"] != "ci" || (!landing && !published) {
+        return if published {
+            Err("E_BRANCH_CONTEXT: published branch requires native CI preparation".into())
+        } else {
+            Ok(NativeRound::default())
+        };
     }
     let original = |reference: &Value| -> Result<Value, String> {
         let raw: String =
@@ -218,47 +340,54 @@ pub fn accepted_landing(
     let report =
         original(&json!({"path":evidence["report_path"],"sha256":evidence["report_sha256"]}))?;
     let payload = original(&evidence["payload"])?;
-    let Some(admission) = landed_admission(
-        ctx,
-        &req.context.sha256,
-        text(workflow, "target_branch")?,
-        &report,
-        &payload,
-    )?
-    else {
-        return Ok(None);
+    let target = text(workflow, "target_branch")?;
+    if evidence["event"] != report["event"] || evidence["source"] != report["source"] {
+        return Err("E_BRANCH_CONTEXT: native event differs from its report".into());
+    }
+    let admission = if landing {
+        landed_admission(ctx, &req.context.sha256, target, &report, &payload)?
+    } else {
+        None
     };
-    let parents: Vec<String> =
-        reader.call(json!({"op":"parents","commit":req.candidate.commit}))?;
-    match parents.as_slice() {
-        [before] if before == &req.base.commit => {}
-        [before, source] if before == &req.base.commit && admission["head"] == *source => {}
-        _ => {
-            return Err(
-                "E_BRANCH_CONTEXT: landed parents differ from the accepted PR source or push base"
-                    .into(),
-            );
+    if published || admission.is_some() {
+        let parents: Vec<String> =
+            reader.call(json!({"op":"parents","commit":req.candidate.commit}))?;
+        if published {
+            published_round(
+                ctx,
+                &req.context.sha256,
+                target,
+                &report,
+                &payload,
+                &parents,
+            )?;
+        } else if let Some(admission) = &admission {
+            check_landed_parents(&parents, ctx, admission)?;
         }
     }
-    Ok(Some(admission))
+    Ok(NativeRound {
+        landing: admission,
+        published,
+    })
 }
 
 /// Fixed Git/context inputs only. No branch discovery, wall clock or commit-date inference.
 #[cfg(not(verus_keep_ghost))]
 pub fn branch(root: &Path, candidate: &str, ctx: &Value, w: &Value) -> Result<Value, String> {
     let reader = facts::Reader::legacy(root)?;
-    let result = with_reader(&reader, candidate, ctx, w, None);
+    let result = with_reader(&reader, candidate, ctx, w, &NativeRound::default());
     reader.finish()?;
     result
 }
 #[cfg(not(verus_keep_ghost))]
-pub fn with_reader(
+pub(crate) fn with_reader(
     reader: &facts::Reader,
     candidate: &str,
     ctx: &Value,
     w: &Value,
-    admission: Option<&Value>,
+    round: &NativeRound,
 ) -> Result<Value, String> {
+    let admission = round.landing.as_ref();
     let dev = text(ctx, "dev_tip")?;
     let fork = text(ctx, "fork_point")?;
     for oid in [candidate, dev, fork] {
@@ -281,10 +410,12 @@ pub fn with_reader(
     let integration_matches = source
         .strip_prefix(integration_prefix)
         .is_some_and(|tail| !tail.is_empty());
-    let kind = verified_branch::select_source_kind(
+    let kind = verified_branch::integration_source(
         feature_matches,
         integration_matches,
         source == text(w, "target_branch")?,
+        ctx.get("github_branch_publication").is_some(),
+        round.published,
     )
     .ok_or("E_BRANCH_CONTEXT: missing or ambiguous registered source branch")?;
     let kind_name = match kind {
@@ -353,6 +484,9 @@ pub fn with_reader(
         ));
     }
     let mut state = json!({"kind":kind_name,"branch_ref":source,"fork_point":fork,"behind_commits":behind,"age_seconds":age.as_seconds_f64(),"branch_started_at":ctx["branch_started_at"],"observed_at":ctx["observed_at"]});
+    if round.published {
+        state["source"] = json!("github-branch-publication");
+    }
     if let Some(pr) = admission {
         state["pull_admission"] = pr.clone();
     }
