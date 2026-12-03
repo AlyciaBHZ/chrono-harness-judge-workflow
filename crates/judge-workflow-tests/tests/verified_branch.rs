@@ -83,6 +83,18 @@ fn exactly_one_prefix_selects_feature_or_integration() {
 }
 
 #[cfg_attr(not(verus_keep_ghost), test)]
+fn a_published_integration_round_needs_both_declaration_and_native_evidence() {
+    let pr = policy::integration_source(false, false, false, true, true);
+    let local = policy::integration_source(true, false, false, false, false);
+    let forged = policy::integration_source(false, true, false, true, false);
+    let unselected = policy::integration_source(false, false, false, false, true);
+    let unknown = policy::integration_source(false, false, false, false, false);
+    if !matches!(pr, Some(policy::SourceKind::Integration))
+        || !matches!(local, Some(policy::SourceKind::Feature))
+        || forged.is_some() || unselected.is_some() || unknown.is_some() { panic!(); }
+}
+
+#[cfg_attr(not(verus_keep_ghost), test)]
 fn zero_or_two_prefixes_are_rejected() {
     let none = policy::select_source_kind(false, false, false);
     let both = policy::select_source_kind(true, true, false);

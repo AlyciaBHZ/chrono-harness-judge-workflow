@@ -138,3 +138,130 @@ fn landed_push_binds_the_accepted_origin_and_native_target() {
         );
     }
 }
+
+#[cfg(not(verus_keep_ghost))]
+#[test]
+fn published_branch_is_bound_to_the_pull_merge_and_accepted_landing() {
+    use chrono_judge_workflow::published_round;
+    use sha2::{Digest, Sha256};
+    let target = "host/books";
+    let publication = json!({"repository":"writer/books", "target_repository":target,
+        "source_ref":"feat/ordinary", "target_ref":"main", "first_remote_commit":"first",
+        "published_at":"2026-12-02T01:00:00Z", "target_commit":"target-before-birth",
+        "target_activity":1,"publication_activity":2});
+    let digest = hex::encode(Sha256::digest(serde_json::to_vec(&publication).unwrap()));
+    let ctx = json!({"base":"base","candidate":"merge","branch_ref":"feat/ordinary","fork_point":"fork",
+        "branch_started_at":"2026-12-02T01:00:00Z","observed_at":"2026-12-02T03:00:00Z",
+        "run_kind":"integration","github_branch_publication":publication});
+    let origin = json!({"branch_ref":"feat/ordinary","fork_point":"fork","source_head":"first",
+        "source_context_sha256":digest,"run_kind":"integration","publication":publication,
+        "branch_started_at":"2026-12-02T01:00:00Z"});
+    let run = json!({"repository":target,"run_id":42,"run_attempt":2});
+    let observation = json!({"origin":origin,"observed_at":ctx["observed_at"]});
+    let mut report = json!({"schema":"chrono-ci-inputs/v1","event":"pull_request",
+        "source":"pr-workflow-merge-tree","base":"base","candidate":"merge","event_head":"source",
+        "initial":false,"full_context":{"semantic_digest":"ctx"},"native_run":run});
+    let mut detection = report.clone();
+    detection["schema"] = json!("chrono-ci-detection/v2");
+    detection
+        .as_object_mut()
+        .unwrap()
+        .extend(run.as_object().unwrap().clone());
+    detection["worktree_observation"] = observation;
+    report["detection"] = detection;
+    let payload = json!({"repository":{"full_name":target},"pull_request":{"number":3,
+        "base":{"ref":"main","repo":{"full_name":target}},
+        "head":{"ref":"feat/ordinary","repo":{"full_name":"writer/books"},"sha":"source"}}});
+    let parents = ["base".to_string(), "source".to_string()];
+    assert_eq!(
+        published_round(&ctx, "ctx", "main", &report, &payload, &parents),
+        Ok(())
+    );
+    assert!(published_round(&ctx, "ctx", "other", &report, &payload, &parents).is_err());
+    assert!(published_round(&ctx, "other", "main", &report, &payload, &parents).is_err());
+    assert!(published_round(&ctx, "ctx", "main", &report, &payload, &parents[..1]).is_err());
+    assert!(
+        published_round(
+            &ctx,
+            "ctx",
+            "main",
+            &report,
+            &payload,
+            &["source".into(), "base".into()]
+        )
+        .is_err()
+    );
+    for (path, other) in [
+        ("/detection/repository", json!("other/repo")),
+        ("/detection/run_attempt", json!(3)),
+        ("/detection/run_id", json!(9)),
+        ("/detection/candidate", json!("other")),
+        (
+            "/detection/worktree_observation/origin/source_context_sha256",
+            json!("changed"),
+        ),
+        (
+            "/detection/worktree_observation/origin/publication",
+            Value::Null,
+        ),
+        (
+            "/detection/worktree_observation/origin/publication/source_ref",
+            json!("feat/unrelated"),
+        ),
+    ] {
+        let mut changed = report.clone();
+        *changed.pointer_mut(path).unwrap() = other;
+        assert!(
+            published_round(&ctx, "ctx", "main", &changed, &payload, &parents).is_err(),
+            "{path}"
+        );
+    }
+    for path in [
+        "/repository/full_name",
+        "/pull_request/base/repo/full_name",
+        "/pull_request/head/ref",
+        "/pull_request/head/repo/full_name",
+        "/pull_request/head/sha",
+    ] {
+        let mut changed = payload.clone();
+        *changed.pointer_mut(path).unwrap() = json!("other");
+        assert!(
+            published_round(&ctx, "ctx", "main", &report, &changed, &parents).is_err(),
+            "{path}"
+        );
+    }
+    for key in ["source", "event", "event_head"] {
+        let value = match key {
+            "source" => "push-before-after",
+            "event" => "push",
+            _ => "merge",
+        };
+        report[key] = json!(value);
+        report["detection"][key] = json!(value);
+    }
+    let pushed = json!({"repository":{"full_name":target},"ref":"refs/heads/main","before":"base",
+        "after":"merge","created":false,"deleted":false,"forced":false});
+    assert!(published_round(&ctx, "ctx", "main", &report, &pushed, &parents[..1]).is_err());
+    report["detection"]["worktree_observation"]["pull_admission"] = json!({"head":"source",
+        "target_ref":"main","pull_number":3,"run":41,"attempt":1,
+        "range":{"base":"base","candidate":"pr-merge","observed_at":"2026-12-02T02:00:00Z"}});
+    assert_eq!(
+        published_round(&ctx, "ctx", "main", &report, &pushed, &parents[..1]),
+        Ok(())
+    );
+    assert_eq!(
+        published_round(&ctx, "ctx", "main", &report, &pushed, &parents),
+        Ok(())
+    );
+    assert!(
+        published_round(
+            &ctx,
+            "ctx",
+            "main",
+            &report,
+            &pushed,
+            &["base".into(), "other".into()]
+        )
+        .is_err()
+    );
+}
