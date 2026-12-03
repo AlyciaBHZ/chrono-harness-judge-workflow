@@ -4,7 +4,7 @@ runs:
   using: composite
   steps:
     - id: ci
-      uses: chrono-harness/chrono-harness-ci@f338c2f62392f7578e1ff5a28407eb24ed570274
+      uses: chrono-harness/chrono-harness-ci@4123b08d4c3f99ed99575f4ca23f1851df9e0921
     - id: host-bootstrap
       uses: chrono-harness/chrono-harness-host-bootstrap@e9b3c998553a2095503a1a9d560fc40eeba578f2
     - id: runner

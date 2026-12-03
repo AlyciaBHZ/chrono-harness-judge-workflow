@@ -99,9 +99,9 @@ pub fn deployed_tool_installer() -> (source: &'static str) {
 }
 
 pub fn installer_digest_matches(digest: &String) -> (accepted: bool)
-    ensures accepted == (digest@ == "d2e58f16ca79696585d1537524318f579f1c2dae5956514602e32c0083aa20ee"@),
+    ensures accepted == (digest@ == "687b1bf0757ebd2a3b43c871088acd5cc8019926063f67abdd337281e15ede15"@),
 {
-    *digest == "d2e58f16ca79696585d1537524318f579f1c2dae5956514602e32c0083aa20ee".to_string()
+    *digest == "687b1bf0757ebd2a3b43c871088acd5cc8019926063f67abdd337281e15ede15".to_string()
 }
 
 }
