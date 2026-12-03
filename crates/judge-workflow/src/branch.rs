@@ -129,11 +129,125 @@ fn age_at(ctx: &Value, w: &Value, observed: OffsetDateTime) -> Result<time::Dura
     }
     Ok(age)
 }
+/// The CI detector owns successful PR and merge-source resolution. Bind its retained
+/// observation to this full context and to the original native target push.
+#[cfg(not(verus_keep_ghost))]
+pub fn landed_admission(
+    ctx: &Value,
+    context_digest: &str,
+    target: &str,
+    report: &Value,
+    payload: &Value,
+) -> Result<Option<Value>, String> {
+    let detection = &report["detection"];
+    let observation = &detection["worktree_observation"];
+    let admission = &observation["pull_admission"];
+    if admission.is_null() {
+        return Ok(None);
+    }
+    let matches_range = |value: &Value| {
+        value["event"] == "push"
+            && value["source"] == "push-before-after"
+            && value["base"] == ctx["base"]
+            && value["candidate"] == ctx["candidate"]
+            && value["event_head"] == ctx["candidate"]
+    };
+    let origin = &observation["origin"];
+    let range = &admission["range"];
+    if report["schema"] != "chrono-ci-inputs/v1"
+        || report["initial"] != false
+        || !matches_range(report)
+        || !matches_range(detection)
+        || report["full_context"]["semantic_digest"] != context_digest
+        || payload["ref"] != format!("refs/heads/{target}")
+        || admission["target_ref"] != target
+        || ["pull_number", "run", "attempt"]
+            .iter()
+            .any(|key| admission[key].as_u64().is_none_or(|n| n == 0))
+        || ["base", "candidate"]
+            .iter()
+            .any(|key| range[key].as_str().is_none_or(str::is_empty))
+        || admission["head"].as_str().is_none_or(str::is_empty)
+        || payload["before"] != ctx["base"]
+        || payload["after"] != ctx["candidate"]
+        || ["created", "deleted", "forced"]
+            .iter()
+            .any(|key| payload[key] != false)
+        || observation["observed_at"] != ctx["observed_at"]
+        || ["branch_ref", "fork_point", "branch_started_at", "run_kind"]
+            .iter()
+            .any(|key| origin[key].as_str().is_none() || origin[key] != ctx[key])
+    {
+        return Err(
+            "E_BRANCH_CONTEXT: landed source differs from native push or bound context".into(),
+        );
+    }
+    if !verified_branch::ordered_admission(
+        moment(ctx, "branch_started_at")?.unix_timestamp_nanos(),
+        moment(range, "observed_at")?.unix_timestamp_nanos(),
+        moment(ctx, "observed_at")?.unix_timestamp_nanos(),
+    ) {
+        return Err(
+            "E_BRANCH_CONTEXT: original PR observation falls outside the worktree and landing"
+                .into(),
+        );
+    }
+    Ok(Some(admission.clone()))
+}
+
+#[cfg(not(verus_keep_ghost))]
+pub fn accepted_landing(
+    req: &crate::wire::Request,
+    reader: &facts::Reader,
+    ctx: &Value,
+    workflow: &Value,
+) -> Result<Option<Value>, String> {
+    let prep = &req.observations["preparation"]["result"];
+    let evidence = &prep["evidence"];
+    if prep["source"] != "ci"
+        || evidence["event"] != "push"
+        || evidence["source"] != "push-before-after"
+    {
+        return Ok(None);
+    }
+    let original = |reference: &Value| -> Result<Value, String> {
+        let raw: String =
+            req.artifact(json!({"operation":"read-original","original":reference}))?;
+        req.decode(raw.as_bytes())
+    };
+    let report =
+        original(&json!({"path":evidence["report_path"],"sha256":evidence["report_sha256"]}))?;
+    let payload = original(&evidence["payload"])?;
+    let Some(admission) = landed_admission(
+        ctx,
+        &req.context.sha256,
+        text(workflow, "target_branch")?,
+        &report,
+        &payload,
+    )?
+    else {
+        return Ok(None);
+    };
+    let parents: Vec<String> =
+        reader.call(json!({"op":"parents","commit":req.candidate.commit}))?;
+    match parents.as_slice() {
+        [before] if before == &req.base.commit => {}
+        [before, source] if before == &req.base.commit && admission["head"] == *source => {}
+        _ => {
+            return Err(
+                "E_BRANCH_CONTEXT: landed parents differ from the accepted PR source or push base"
+                    .into(),
+            );
+        }
+    }
+    Ok(Some(admission))
+}
+
 /// Fixed Git/context inputs only. No branch discovery, wall clock or commit-date inference.
 #[cfg(not(verus_keep_ghost))]
 pub fn branch(root: &Path, candidate: &str, ctx: &Value, w: &Value) -> Result<Value, String> {
     let reader = facts::Reader::legacy(root)?;
-    let result = with_reader(&reader, candidate, ctx, w);
+    let result = with_reader(&reader, candidate, ctx, w, None);
     reader.finish()?;
     result
 }
@@ -143,6 +257,7 @@ pub fn with_reader(
     candidate: &str,
     ctx: &Value,
     w: &Value,
+    admission: Option<&Value>,
 ) -> Result<Value, String> {
     let dev = text(ctx, "dev_tip")?;
     let fork = text(ctx, "fork_point")?;
@@ -176,7 +291,11 @@ pub fn with_reader(
         SourceKind::Feature => "feature",
         SourceKind::Integration => "integration",
     };
-    let age = observation_age(ctx, w)?;
+    let observed = match admission {
+        Some(pr) => moment(&pr["range"], "observed_at")?,
+        None => moment(ctx, "observed_at")?,
+    };
+    let age = age_at(ctx, w, observed).map_err(|failure| failure.message)?;
     let dev_ancestors = reader.call::<BTreeSet<String>>(json!({"op":"ancestors","commit":dev}))?;
     let branch_ancestors =
         reader.call::<BTreeSet<String>>(json!({"op":"ancestors","commit":candidate}))?;
@@ -200,7 +319,26 @@ pub fn with_reader(
     ) {
         return Err("E_BRANCH_CONTEXT: fork is not a common ancestor".into());
     }
-    let behind = dev_ancestors.difference(&fork_ancestors).count();
+    let accepted_ancestors;
+    let freshness_ancestors = if let Some(pr) = admission {
+        let original_base = text(&pr["range"], "base")?;
+        if !dev_ancestors.contains(original_base) {
+            return Err(
+                "E_BRANCH_CONTEXT: original PR base is outside the landed target history".into(),
+            );
+        }
+        accepted_ancestors =
+            reader.call::<BTreeSet<String>>(json!({"op":"ancestors","commit":original_base}))?;
+        if !accepted_ancestors.contains(fork) {
+            return Err(
+                "E_BRANCH_CONTEXT: worktree fork is outside the original PR base history".into(),
+            );
+        }
+        &accepted_ancestors
+    } else {
+        &dev_ancestors
+    };
+    let behind = freshness_ancestors.difference(&fork_ancestors).count();
     let count = w["staleness"]["max_behind_commits"]
         .as_f64()
         .filter(|v| v.is_finite() && *v >= 0.0)
@@ -214,7 +352,9 @@ pub fn with_reader(
             age.whole_nanoseconds()
         ));
     }
-    Ok(
-        json!({"kind":kind_name,"branch_ref":source,"fork_point":fork,"behind_commits":behind,"age_seconds":age.as_seconds_f64(),"branch_started_at":ctx["branch_started_at"],"observed_at":ctx["observed_at"]}),
-    )
+    let mut state = json!({"kind":kind_name,"branch_ref":source,"fork_point":fork,"behind_commits":behind,"age_seconds":age.as_seconds_f64(),"branch_started_at":ctx["branch_started_at"],"observed_at":ctx["observed_at"]});
+    if let Some(pr) = admission {
+        state["pull_admission"] = pr.clone();
+    }
+    Ok(state)
 }

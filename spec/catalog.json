@@ -21,16 +21,19 @@
     {
       "id": "judge-workflow/branch-age-exceeded",
       "title": "拒绝超过宿主阈值的分支",
-      "behavior": "在采用最大落后 3 个提交或最大年龄 24 小时的宿主，任一实测值严格超限即触发陈旧判断。",
+      "behavior": "对仍在申请准入的本地工作树和 PR 应用宿主的新鲜度阈值。已核验原 PR 成功的目标分支合并推送按实际落地范围检查。",
       "acceptance": [
-        "落后 4 个提交或年龄 25 小时均返回 E_BRANCH_STALE，按该宿主规则从最新 dev 重建并复验。"
+        "落后 4 个提交或年龄 25 小时均返回 E_BRANCH_STALE，按该宿主规则从最新 dev 重建并复验。",
+        "原生目标合并推送从已登记的准备程序读取实际推送和成功 PR 的固定准入输入。落地按当前阈值重新计算原准入时的年龄及原目标与分叉点间的提交数，并核对实际落地端点。",
+        "原生来源缺失时仍使用工作树准入规则；不一致的来源应报告具体错误。其他落地、执行和证书义务继续按本次候选运行。"
       ],
       "requires": [
         "judge-workflow/full-host-delivery-certificate"
       ],
       "evidence": [
         "https://github.com/chrono-harness/chrono-harness-judge-workflow/issues/13",
-        "https://github.com/chrono-harness/chrono-harness-judge-workflow/issues/13#issuecomment-7162761854"
+        "https://github.com/chrono-harness/chrono-harness-judge-workflow/issues/13#issuecomment-7162761854",
+        "https://github.com/chrono-harness/chrono-harness-judge-workflow/issues/108"
       ]
     },
     {
