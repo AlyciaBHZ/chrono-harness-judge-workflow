@@ -41,3 +41,65 @@ fn distinguishes_invalid_context_from_staleness() {
     assert_eq!(code, 2);
     assert!(message.starts_with("E_BRANCH_CONTEXT: invalid observation request:"));
 }
+
+#[test]
+fn landed_push_binds_the_accepted_origin_and_native_target() {
+    use chrono_judge_workflow::landed_origin;
+    let ctx = json!({
+        "base":"before","candidate":"after","branch_ref":"integration/companion",
+        "fork_point":"fork","branch_started_at":"birth","run_kind":"integration","observed_at":"landed"
+    });
+    let payload = json!({"ref":"refs/heads/dev","before":"before","after":"after","created":false,"deleted":false,"forced":false});
+    let origin = json!({"branch_ref":"integration/companion","fork_point":"fork","source_head":"source","branch_started_at":"birth","run_kind":"integration","source_context_sha256":"1".repeat(64)});
+    let observation = json!({"origin":origin,"observed_at":"landed"});
+    let report = json!({
+        "schema":"chrono-ci-inputs/v1","source":"push-before-after","event":"push","base":"before","candidate":"after",
+        "event_head":"after","initial":false,"full_context":{"semantic_digest":"context"},
+        "detection":{"event":"push","source":"push-before-after","base":"before","candidate":"after","event_head":"after","worktree_observation":observation}
+    });
+    assert_eq!(
+        landed_origin(&ctx, "context", "dev", &report, &payload),
+        Ok(Some("source".into()))
+    );
+    let mut unregistered = report.clone();
+    unregistered["detection"]["worktree_observation"] = Value::Null;
+    assert_eq!(
+        landed_origin(&ctx, "context", "dev", &unregistered, &payload),
+        Ok(None)
+    );
+    for (pointer, replacement) in [
+        ("/detection/base", json!("other")),
+        ("/full_context/semantic_digest", json!("changed")),
+        (
+            "/detection/worktree_observation/origin/fork_point",
+            json!("elsewhere"),
+        ),
+        (
+            "/detection/worktree_observation/observed_at",
+            json!("changed"),
+        ),
+        (
+            "/detection/worktree_observation/origin/source_head",
+            Value::Null,
+        ),
+    ] {
+        let mut changed = report.clone();
+        *changed.pointer_mut(pointer).unwrap() = replacement;
+        assert!(
+            landed_origin(&ctx, "context", "dev", &changed, &payload).is_err(),
+            "{pointer}"
+        );
+    }
+    for (key, replacement) in [
+        ("ref", json!("refs/heads/feature/a")),
+        ("after", json!("other")),
+        ("forced", json!(true)),
+    ] {
+        let mut changed = payload.clone();
+        changed[key] = replacement;
+        assert!(
+            landed_origin(&ctx, "context", "dev", &report, &changed).is_err(),
+            "{key}"
+        );
+    }
+}

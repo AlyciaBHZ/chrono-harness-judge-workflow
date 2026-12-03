@@ -13,6 +13,13 @@ use vstd::vpanic as panic;
 
 verus! {
 #[cfg_attr(not(verus_keep_ghost), test)]
+fn freshness_applies_to_worktree_admission() {
+    if policy::admitted_freshness(false, false) { panic!(); }
+    if !policy::admitted_freshness(false, true) { panic!(); }
+    if !policy::admitted_freshness(true, false) { panic!(); }
+    if !policy::admitted_freshness(true, true) { panic!(); }
+}
+#[cfg_attr(not(verus_keep_ghost), test)]
 fn observation_distinguishes_stale_from_invalid_input() {
     let stale = policy::observation_exit(policy::ObservationFailure::Stale);
     let invalid = policy::observation_exit(policy::ObservationFailure::Invalid);

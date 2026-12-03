@@ -41,6 +41,14 @@ pub fn admit_context(
         && context_field_matches(base, expected_base)
 }
 
+/// Freshness is a condition of admission. The native detector establishes that a
+/// landed source was already accepted. Other branch-policy checks still apply.
+pub fn admitted_freshness(accepted_landed: bool, within_limit: bool) -> (admitted: bool)
+    ensures admitted == (accepted_landed || within_limit),
+{
+    accepted_landed || within_limit
+}
+
 pub enum ObservationFailure { Stale, Invalid }
 
 pub fn observation_exit(failure: ObservationFailure) -> (code: u8)

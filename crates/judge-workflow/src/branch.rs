@@ -58,7 +58,7 @@ impl From<String> for AgeFailure {
 }
 #[cfg(not(verus_keep_ghost))]
 fn observed_age(ctx: &Value, w: &Value) -> Result<time::Duration, AgeFailure> {
-    age_at(ctx, w, moment(ctx, "observed_at")?)
+    age_at(ctx, w, moment(ctx, "observed_at")?, false)
 }
 /// Check the local context producer's original timestamps with the same policy as the judge.
 #[cfg(not(verus_keep_ghost))]
@@ -95,10 +95,15 @@ pub fn current_observation_age(
     if !verified_branch::current_observation_allowed(nanos, original.unix_timestamp_nanos()) {
         return Err("E_BRANCH_CONTEXT: current observation precedes original production".into());
     }
-    age_at(ctx, w, current).map_err(|failure| failure.message)
+    age_at(ctx, w, current, false).map_err(|failure| failure.message)
 }
 #[cfg(not(verus_keep_ghost))]
-fn age_at(ctx: &Value, w: &Value, observed: OffsetDateTime) -> Result<time::Duration, AgeFailure> {
+fn age_at(
+    ctx: &Value,
+    w: &Value,
+    observed: OffsetDateTime,
+    landed: bool,
+) -> Result<time::Duration, AgeFailure> {
     let age = observed - moment(ctx, "branch_started_at")?;
     let age_ns = verified_branch::checked_age_ns(age.whole_nanoseconds()).map_err(|reason| {
         match reason {
@@ -121,7 +126,10 @@ fn age_at(ctx: &Value, w: &Value, observed: OffsetDateTime) -> Result<time::Dura
     } else {
         threshold_ns as u64
     };
-    if !verified_branch::age_within_limit(age_ns, max_age_ns) {
+    if !verified_branch::admitted_freshness(
+        landed,
+        verified_branch::age_within_limit(age_ns, max_age_ns),
+    ) {
         return Err(AgeFailure {
             reason: ObservationFailure::Stale,
             message: format!("E_BRANCH_STALE: age_ns={}", age_ns),
@@ -129,11 +137,111 @@ fn age_at(ctx: &Value, w: &Value, observed: OffsetDateTime) -> Result<time::Dura
     }
     Ok(age)
 }
+/// The CI detector owns successful PR and merge-source resolution. Bind its retained
+/// observation to this full context and to the original native target push.
+#[cfg(not(verus_keep_ghost))]
+pub fn landed_origin(
+    ctx: &Value,
+    context_digest: &str,
+    target: &str,
+    report: &Value,
+    payload: &Value,
+) -> Result<Option<String>, String> {
+    let detection = &report["detection"];
+    let observation = &detection["worktree_observation"];
+    if observation.is_null() {
+        return Ok(None);
+    }
+    let matches_range = |value: &Value| {
+        value["event"] == "push"
+            && value["source"] == "push-before-after"
+            && value["base"] == ctx["base"]
+            && value["candidate"] == ctx["candidate"]
+            && value["event_head"] == ctx["candidate"]
+    };
+    let origin = &observation["origin"];
+    if report["schema"] != "chrono-ci-inputs/v1"
+        || report["initial"] != false
+        || !matches_range(report)
+        || !matches_range(detection)
+        || report["full_context"]["semantic_digest"] != context_digest
+        || payload["ref"] != format!("refs/heads/{target}")
+        || payload["before"] != ctx["base"]
+        || payload["after"] != ctx["candidate"]
+        || ["created", "deleted", "forced"]
+            .iter()
+            .any(|key| payload[key] != false)
+        || observation["observed_at"] != ctx["observed_at"]
+        || ["branch_ref", "fork_point", "branch_started_at", "run_kind"]
+            .iter()
+            .any(|key| origin[key].as_str().is_none() || origin[key] != ctx[key])
+    {
+        return Err(
+            "E_BRANCH_CONTEXT: landed source differs from native push or bound context".into(),
+        );
+    }
+    Ok(Some(text(origin, "source_head")?.to_owned()))
+}
+
+#[cfg(not(verus_keep_ghost))]
+pub fn accepted_landing(
+    req: &crate::wire::Request,
+    reader: &facts::Reader,
+    ctx: &Value,
+    workflow: &Value,
+) -> Result<bool, String> {
+    let prep = &req.observations["preparation"]["result"];
+    let evidence = &prep["evidence"];
+    if prep["source"] != "ci"
+        || evidence["event"] != "push"
+        || evidence["source"] != "push-before-after"
+    {
+        return Ok(false);
+    }
+    let original = |reference: &Value| -> Result<Value, String> {
+        let raw: String =
+            req.artifact(json!({"operation":"read-original","original":reference}))?;
+        req.decode(raw.as_bytes())
+    };
+    let report =
+        original(&json!({"path":evidence["report_path"],"sha256":evidence["report_sha256"]}))?;
+    let payload = original(&evidence["payload"])?;
+    let Some(origin) = landed_origin(
+        ctx,
+        &req.context.sha256,
+        text(workflow, "target_branch")?,
+        &report,
+        &payload,
+    )?
+    else {
+        return Ok(false);
+    };
+    let parents: Vec<String> =
+        reader.call(json!({"op":"parents","commit":req.candidate.commit}))?;
+    let [first, source] = parents.as_slice() else {
+        return Err("E_BRANCH_CONTEXT: landed source requires two merge parents".into());
+    };
+    if first != &req.base.commit {
+        return Err("E_BRANCH_CONTEXT: landed first parent differs from the push base".into());
+    }
+    if source != &origin {
+        // A branch may have advanced since its portable origin was produced.
+        let ancestors: BTreeSet<String> = reader.call(json!({"op":"ancestors","commit":source}))?;
+        if !ancestors.contains(&origin) {
+            return Err(
+                "E_BRANCH_CONTEXT: landed second parent does not contain the original source"
+                    .into(),
+            );
+        }
+    }
+    Ok(true)
+}
+
 /// Fixed Git/context inputs only. No branch discovery, wall clock or commit-date inference.
 #[cfg(not(verus_keep_ghost))]
 pub fn branch(root: &Path, candidate: &str, ctx: &Value, w: &Value) -> Result<Value, String> {
     let reader = facts::Reader::legacy(root)?;
-    let result = with_reader(&reader, candidate, ctx, w);
+    let result = with_reader(&reader, candidate, ctx, w, false);
     reader.finish()?;
     result
 }
@@ -143,6 +251,7 @@ pub fn with_reader(
     candidate: &str,
     ctx: &Value,
     w: &Value,
+    landed: bool,
 ) -> Result<Value, String> {
     let dev = text(ctx, "dev_tip")?;
     let fork = text(ctx, "fork_point")?;
@@ -176,7 +285,8 @@ pub fn with_reader(
         SourceKind::Feature => "feature",
         SourceKind::Integration => "integration",
     };
-    let age = observation_age(ctx, w)?;
+    let age =
+        age_at(ctx, w, moment(ctx, "observed_at")?, landed).map_err(|failure| failure.message)?;
     let dev_ancestors = reader.call::<BTreeSet<String>>(json!({"op":"ancestors","commit":dev}))?;
     let branch_ancestors =
         reader.call::<BTreeSet<String>>(json!({"op":"ancestors","commit":candidate}))?;
@@ -208,13 +318,18 @@ pub fn with_reader(
     // The JSON/floating-point threshold is an external input adapter. Once
     // validated and normalized, the admission decision is owned by Verus.
     let max_behind = count as usize;
-    if !verified_branch::commit_count_within_limit(behind, max_behind) {
+    if !verified_branch::admitted_freshness(
+        landed,
+        verified_branch::commit_count_within_limit(behind, max_behind),
+    ) {
         return Err(format!(
             "E_BRANCH_STALE: behind={behind}; age_ns={}",
             age.whole_nanoseconds()
         ));
     }
-    Ok(
-        json!({"kind":kind_name,"branch_ref":source,"fork_point":fork,"behind_commits":behind,"age_seconds":age.as_seconds_f64(),"branch_started_at":ctx["branch_started_at"],"observed_at":ctx["observed_at"]}),
-    )
+    let mut state = json!({"kind":kind_name,"branch_ref":source,"fork_point":fork,"behind_commits":behind,"age_seconds":age.as_seconds_f64(),"branch_started_at":ctx["branch_started_at"],"observed_at":ctx["observed_at"]});
+    if landed {
+        state["admission"] = json!("accepted-landed-source");
+    }
+    Ok(state)
 }
