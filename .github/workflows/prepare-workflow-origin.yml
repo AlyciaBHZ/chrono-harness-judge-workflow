@@ -1,4 +1,4 @@
-name: Prepare workflow 108 worktree evidence
+name: Prepare release worktree origin for workflow 108
 on:
   push:
     branches: [ci/108-worktree-origin]
@@ -11,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          ref: 8832faafb510fc86ad5a7f2fa20ebf6d8e6e2e9d
+          ref: d5fedee613a581d69206abb618b400783c343582
           fetch-depth: 0
           persist-credentials: false
       - uses: ./.chrono-harness/ci/fixed-components
@@ -26,19 +26,19 @@ jobs:
         run: |
           set -euo pipefail
           export PATH="$PWD/.chrono-harness/bin:$PATH"
-          git fetch --no-tags origin refs/heads/integration/108-landed-admission
-          test "$(git rev-parse FETCH_HEAD)" = c18ed78829a6fe75363ec36e8bebb6b35f4e1930
-          chrono-worktree start --host-root "$PWD" --config .chrono-harness/worktree.json --kind integration --name 108-landed-admission --path "$RUNNER_TEMP/workflow-108"
-          cd "$RUNNER_TEMP/workflow-108"
-          test "$(git rev-parse HEAD)" = 8832faafb510fc86ad5a7f2fa20ebf6d8e6e2e9d
-          git merge --ff-only c18ed78829a6fe75363ec36e8bebb6b35f4e1930
-      - name: Capture and check the canonical local candidate on the registered macOS runner
+          git fetch --no-tags origin refs/heads/integration/108-release-source
+          test "$(git rev-parse FETCH_HEAD)" = 0150132a39fe95df6807966898ad7c1d87e2bfce
+          chrono-worktree start --host-root "$PWD" --config .chrono-harness/worktree.json --kind integration --name 108-release-source --path "$RUNNER_TEMP/workflow-promotion"
+          cd "$RUNNER_TEMP/workflow-promotion"
+          test "$(git rev-parse HEAD)" = d5fedee613a581d69206abb618b400783c343582
+          git merge-base --is-ancestor HEAD 0150132a39fe95df6807966898ad7c1d87e2bfce
+      - name: Capture and check the integration worktree at its recorded birth on the registered macOS runner
         shell: bash
         env:
           CHRONO_CHECK_SOURCE: local
         run: |
           set -euo pipefail
-          cd "$RUNNER_TEMP/workflow-108"
+          cd "$RUNNER_TEMP/workflow-promotion"
           set +e
           ./check.sh
           code=$?
@@ -59,12 +59,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cd "$RUNNER_TEMP/workflow-108"
-          .chrono-harness/bin/chrono-ci worktree-origin --context .chrono-harness/state/local/context.json | tee "$RUNNER_TEMP/workflow-108-origin.txt"
+          cd "$RUNNER_TEMP/workflow-promotion"
+          .chrono-harness/bin/chrono-ci worktree-origin --context .chrono-harness/state/local/context.json | tee "$RUNNER_TEMP/workflow-promotion-origin.txt"
       - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
-          name: workflow-108-origin
-          path: ${{ runner.temp }}/workflow-108-origin.txt
+          name: workflow-promotion-origin
+          path: ${{ runner.temp }}/workflow-promotion-origin.txt
           if-no-files-found: error
           retention-days: 1
