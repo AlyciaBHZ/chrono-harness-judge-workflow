@@ -58,8 +58,8 @@ use crate::routes::Execution;
 use crate::verified_execution::{GlobalMode, VerdictMode};
 #[cfg(not(verus_keep_ghost))]
 pub use branch::{
-    branch, check_observation_age, current_observation_age, landed_admission, observation_age,
-    published_round,
+    branch, check_observation_age, current_observation_age, history_distance, landed_admission,
+    observation_age, published_round,
 };
 #[cfg(not(verus_keep_ghost))]
 mod facts;

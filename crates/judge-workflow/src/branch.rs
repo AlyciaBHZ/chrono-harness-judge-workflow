@@ -20,7 +20,7 @@ use crate::verified_branch::{self, ObservationFailure, SourceKind};
 #[cfg(not(verus_keep_ghost))]
 use serde_json::{Value, json};
 #[cfg(not(verus_keep_ghost))]
-use std::{collections::BTreeSet, path::Path};
+use std::path::Path;
 #[cfg(not(verus_keep_ghost))]
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 #[cfg(not(verus_keep_ghost))]
@@ -427,49 +427,10 @@ pub(crate) fn with_reader(
         None => moment(ctx, "observed_at")?,
     };
     let age = age_at(ctx, w, observed).map_err(|failure| failure.message)?;
-    let dev_ancestors = reader.call::<BTreeSet<String>>(json!({"op":"ancestors","commit":dev}))?;
-    let branch_ancestors =
-        reader.call::<BTreeSet<String>>(json!({"op":"ancestors","commit":candidate}))?;
-    // Shallow boundaries are acceptable only at/before the proven fork. Any other
-    // truncated relevant history prevents a complete count or ancestry decision.
-    let fork_ancestors =
-        reader.call::<BTreeSet<String>>(json!({"op":"ancestors","commit":fork}))?;
     let boundaries: Vec<String> = reader.call(json!({"op":"shallow-boundaries"}))?;
-    for s in &boundaries {
-        if verified_branch::truncates_branch_history(
-            dev_ancestors.contains(s),
-            branch_ancestors.contains(s),
-            fork_ancestors.contains(s),
-        ) {
-            return Err("E_HISTORY_MISSING: truncated ancestry beyond fork".into());
-        }
-    }
-    if !verified_branch::fork_is_common(
-        dev_ancestors.contains(fork),
-        branch_ancestors.contains(fork),
-    ) {
-        return Err("E_BRANCH_CONTEXT: fork is not a common ancestor".into());
-    }
-    let accepted_ancestors;
-    let freshness_ancestors = if let Some(pr) = admission {
-        let original_base = text(&pr["range"], "base")?;
-        if !dev_ancestors.contains(original_base) {
-            return Err(
-                "E_BRANCH_CONTEXT: original PR base is outside the landed target history".into(),
-            );
-        }
-        accepted_ancestors =
-            reader.call::<BTreeSet<String>>(json!({"op":"ancestors","commit":original_base}))?;
-        if !accepted_ancestors.contains(fork) {
-            return Err(
-                "E_BRANCH_CONTEXT: worktree fork is outside the original PR base history".into(),
-            );
-        }
-        &accepted_ancestors
-    } else {
-        &dev_ancestors
-    };
-    let behind = freshness_ancestors.difference(&fork_ancestors).count();
+    let behind = history_distance(dev, candidate, fork, &boundaries, admission, |request| {
+        reader.call(request)
+    })?;
     let count = w["staleness"]["max_behind_commits"]
         .as_f64()
         .filter(|v| v.is_finite() && *v >= 0.0)
@@ -491,4 +452,49 @@ pub(crate) fn with_reader(
         state["pull_admission"] = pr.clone();
     }
     Ok(state)
+}
+
+/// Count commits behind the accepted base using the registered Git session.
+#[cfg(not(verus_keep_ghost))]
+pub fn history_distance(
+    dev: &str,
+    candidate: &str,
+    fork: &str,
+    boundaries: &[String],
+    admission: Option<&Value>,
+    mut query: impl FnMut(Value) -> Result<usize, String>,
+) -> Result<usize, String> {
+    let mut difference = |include: &str, exclude: &str| {
+        query(json!({"op":"reachable-difference-count", "include":include, "exclude":exclude}))
+    };
+    let mut contains = |tip: &str, commit: &str| difference(commit, tip).map(|count| count == 0);
+    for boundary in boundaries {
+        if verified_branch::truncates_branch_history(
+            contains(dev, boundary)?,
+            contains(candidate, boundary)?,
+            contains(fork, boundary)?,
+        ) {
+            return Err("E_HISTORY_MISSING: truncated ancestry beyond fork".into());
+        }
+    }
+    if !verified_branch::fork_is_common(contains(dev, fork)?, contains(candidate, fork)?) {
+        return Err("E_BRANCH_CONTEXT: fork is not a common ancestor".into());
+    }
+    let freshness_base = if let Some(pr) = admission {
+        let original_base = text(&pr["range"], "base")?;
+        if !contains(dev, original_base)? {
+            return Err(
+                "E_BRANCH_CONTEXT: original PR base is outside the landed target history".into(),
+            );
+        }
+        if !contains(original_base, fork)? {
+            return Err(
+                "E_BRANCH_CONTEXT: worktree fork is outside the original PR base history".into(),
+            );
+        }
+        original_base
+    } else {
+        dev
+    };
+    difference(freshness_base, fork)
 }

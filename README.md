@@ -22,6 +22,8 @@ workflow 使用宿主固定的 `chrono-judge-routes` 核对原始执行计划和
 
 完整工作流还调用已固定的 registration 发行中的 `workflow-views-v1`。两个端点的原始登记从宿主指定提交读取。registration 解释登记、输入和退役声明，workflow 使用实际执行结果、旧成本和原始报告判定集成与交付。
 
+分支历史核对使用 runner 的 `git-facts-v1` 操作 `reachable-difference-count`。两个固定提交分别作为 `include` 和 `exclude`。返回值为仅从前者可达的提交数，计入合并历史的所有父提交。判官用零判断祖先关系，并用同一计数检查落后阈值。已接纳 PR 的落地检查以原 PR 基线计算落后数。宿主升级工作流判官时须同时选择提供该操作的 runner。
+
 本仓的生产清单、测试清单和锁文件仅引用本仓与第三方 Rust 包。完整判官从启动环境的 PATH 选择宿主安装的 `chrono-harness`。接受请求后，工作流判官核对该文件的 SHA-256 与请求中的 runner 摘要，随后使用固定的安装路径 读取固定 Git 事实、核对封存请求和原进程回执，并在交付复核期间保护原件。分支有效期查询仍可单独使用。两个提交端点、注册的工具和 SHA-256、证书中的结果摘要及各判官的原始进程继续参与集成与交付判定。
 
 交付证书按 registration 返回的有效输入标识核对摘要。无标识字段时核对端点摘要，标记为 `chrono-effective-input-identity/v2` 时核对标识、schema 和端点的联合摘要；未知标识报错。
