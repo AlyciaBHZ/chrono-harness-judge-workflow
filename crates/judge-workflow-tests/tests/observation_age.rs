@@ -265,3 +265,67 @@ fn published_branch_is_bound_to_the_pull_merge_and_accepted_landing() {
         .is_err()
     );
 }
+
+#[cfg(not(verus_keep_ghost))]
+#[test]
+fn branch_history_queries_compare_all_reachable_commits_on_the_registered_endpoints() {
+    use chrono_judge_workflow::history_distance;
+    // dev merged two parents after fork, candidate follows the left parent.
+    let reachable = |tip: &str| -> Result<&[&str], String> {
+        Ok(match tip {
+            "old" => &["old"],
+            "fork" => &["old", "fork"],
+            "left" => &["old", "fork", "left"],
+            "candidate" => &["old", "fork", "left", "candidate"],
+            "dev" => &["old", "fork", "left", "right", "dev"],
+            "other" => &["other"],
+            _ => return Err("missing fixed commit".into()),
+        })
+    };
+    let query = |request: Value| {
+        assert_eq!(request["op"], "reachable-difference-count");
+        let include = reachable(request["include"].as_str().unwrap())?;
+        let exclude = reachable(request["exclude"].as_str().unwrap())?;
+        Ok(include.iter().filter(|id| !exclude.contains(id)).count())
+    };
+    let check = |fork, shallow: &[&str], accepted: Option<&str>| {
+        let boundaries = shallow.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let admission = accepted.map(|base: &str| json!({"range":{"base":base}}));
+        history_distance(
+            "dev",
+            "candidate",
+            fork,
+            &boundaries,
+            admission.as_ref(),
+            query,
+        )
+    };
+    assert_eq!(check("fork", &[], None), Ok(3));
+    assert_eq!(
+        check("fork", &["old", "fork", "other"], Some("left")),
+        Ok(1)
+    );
+    assert_eq!(check("fork", &[], Some("fork")), Ok(0));
+    assert_eq!(
+        check("left", &[], Some("fork")).unwrap_err(),
+        "E_BRANCH_CONTEXT: worktree fork is outside the original PR base history"
+    );
+    assert_eq!(
+        check("fork", &[], Some("other")).unwrap_err(),
+        "E_BRANCH_CONTEXT: original PR base is outside the landed target history"
+    );
+    assert_eq!(
+        check("other", &[], None).unwrap_err(),
+        "E_BRANCH_CONTEXT: fork is not a common ancestor"
+    );
+    for tip in ["left", "candidate", "dev"] {
+        assert_eq!(
+            check("fork", &[tip], None).unwrap_err(),
+            "E_HISTORY_MISSING: truncated ancestry beyond fork"
+        );
+    }
+    assert_eq!(
+        check("fork", &["missing"], None).unwrap_err(),
+        "missing fixed commit"
+    );
+}
