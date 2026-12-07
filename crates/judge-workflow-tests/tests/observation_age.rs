@@ -208,6 +208,14 @@ fn published_branch_is_bound_to_the_pull_merge_and_accepted_landing() {
             "/detection/worktree_observation/origin/publication/source_ref",
             json!("feat/unrelated"),
         ),
+        (
+            "/detection/worktree_observation/origin/source_head",
+            json!("rebased-source"),
+        ),
+        (
+            "/full_context/semantic_digest",
+            json!("changed-effective-input"),
+        ),
     ] {
         let mut changed = report.clone();
         *changed.pointer_mut(path).unwrap() = other;
@@ -297,6 +305,7 @@ fn branch_history_queries_compare_all_reachable_commits_on_the_registered_endpoi
             fork,
             &boundaries,
             admission.as_ref(),
+            false,
             query,
         )
     };
@@ -328,4 +337,52 @@ fn branch_history_queries_compare_all_reachable_commits_on_the_registered_endpoi
         check("fork", &["missing"], None).unwrap_err(),
         "missing fixed commit"
     );
+}
+
+#[cfg(not(verus_keep_ghost))]
+#[test]
+fn published_candidate_freshness_uses_its_checked_base_without_rewriting_origin() {
+    use chrono_judge_workflow::history_distance;
+    // The first publication remains reachable. Unrelated target commits are
+    // already included in this authenticated PR merge candidate.
+    let reachable = |tip: &str| -> Result<&[&str], String> {
+        Ok(match tip {
+            "fork" => &["fork"],
+            "base" => &["fork", "a", "b", "c", "d", "base"],
+            "merge" => &[
+                "fork", "first", "source", "a", "b", "c", "d", "base", "merge",
+            ],
+            "source" => &["fork", "first", "source"],
+            "rebased" => &["rebased"],
+            _ => return Err("missing fixed commit".into()),
+        })
+    };
+    let query = |request: Value| {
+        assert_eq!(request["op"], "reachable-difference-count");
+        let include = reachable(request["include"].as_str().unwrap())?;
+        let exclude = reachable(request["exclude"].as_str().unwrap())?;
+        Ok(include.iter().filter(|id| !exclude.contains(id)).count())
+    };
+    let check = |candidate, fork, native, boundaries: &[String]| {
+        history_distance("base", candidate, fork, boundaries, None, native, query)
+    };
+    assert_eq!(check("merge", "fork", true, &[]), Ok(0));
+    // The ordinary worktree policy and its existing cap still apply.
+    assert_eq!(check("merge", "fork", false, &[]), Ok(5));
+    assert_eq!(check("source", "fork", true, &[]), Ok(5));
+    assert!(!policy::commit_count_within_limit(5, 3));
+    assert_eq!(
+        check("rebased", "fork", true, &[]).unwrap_err(),
+        "E_BRANCH_CONTEXT: fork is not a common ancestor"
+    );
+    for native in [false, true] {
+        assert_eq!(
+            check("merge", "fork", native, &["base".into()]).unwrap_err(),
+            "E_HISTORY_MISSING: truncated ancestry beyond fork"
+        );
+        assert_eq!(
+            check("merge", "missing", native, &[]).unwrap_err(),
+            "missing fixed commit"
+        );
+    }
 }

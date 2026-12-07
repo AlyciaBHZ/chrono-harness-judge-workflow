@@ -21,11 +21,12 @@
     {
       "id": "judge-workflow/branch-age-exceeded",
       "title": "拒绝超过宿主阈值的分支",
-      "behavior": "对仍在申请准入的本地工作树和 PR 应用宿主的新鲜度阈值。已核验原 PR 成功的目标分支合并推送按实际落地范围检查。",
+      "behavior": "本地工作树按启动分叉点应用宿主的新鲜度阈值。原始检测、事件与双亲已核定的 GitHub 发布来源按固定受检候选相对受检基线的缺失提交数判断；原始发布记录独立保留。两类来源都保留年龄阈值、历史错误与其他集成义务。",
       "acceptance": [
-        "落后 4 个提交或年龄 25 小时均返回 E_BRANCH_STALE，按该宿主规则从最新 dev 重建并复验。",
-        "原生目标合并推送从已登记的准备程序读取实际推送和成功 PR 的固定准入输入。落地按当前阈值重新计算原准入时的年龄及原目标与分叉点间的提交数，并核对实际落地端点。",
-        "原生来源缺失时仍使用工作树准入规则；不一致的来源应报告具体错误。其他落地、执行和证书义务继续按本次候选运行。"
+        "本地工作树从启动分叉点落后 4 个提交或年龄 25 小时均返回 E_BRANCH_STALE，按该宿主规则从最新 dev 重建并复验。",
+        "原生目标合并推送从已登记的准备程序读取实际推送和成功 PR 的固定准入输入。落地按原准入观察时间验证年龄，以原 PR 基线与受检候选计算提交缺失数，并核对实际落地端点。非 GitHub 发布来源保留启动分叉点的计数规则。",
+        "原生来源缺失时仍使用工作树准入规则；不一致的来源应报告具体错误。其他落地、执行和证书义务继续按本次候选运行。",
+        "固定 PR 合并候选已包含受检基线时，无关目标前移不计作落后；缺失共同祖先、截断历史、发布绑定不符或有效输入改变仍拒收。"
       ],
       "requires": [
         "judge-workflow/full-host-delivery-certificate"
@@ -33,7 +34,8 @@
       "evidence": [
         "https://github.com/chrono-harness/chrono-harness-judge-workflow/issues/13",
         "https://github.com/chrono-harness/chrono-harness-judge-workflow/issues/13#issuecomment-7162761854",
-        "https://github.com/chrono-harness/chrono-harness-judge-workflow/issues/108"
+        "https://github.com/chrono-harness/chrono-harness-judge-workflow/issues/108",
+        "https://github.com/chrono-harness/chrono-harness-judge-workflow/issues/120"
       ]
     },
     {

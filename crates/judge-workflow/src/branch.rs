@@ -428,9 +428,15 @@ pub(crate) fn with_reader(
     };
     let age = age_at(ctx, w, observed).map_err(|failure| failure.message)?;
     let boundaries: Vec<String> = reader.call(json!({"op":"shallow-boundaries"}))?;
-    let behind = history_distance(dev, candidate, fork, &boundaries, admission, |request| {
-        reader.call(request)
-    })?;
+    let behind = history_distance(
+        dev,
+        candidate,
+        fork,
+        &boundaries,
+        admission,
+        round.published,
+        |request| reader.call(request),
+    )?;
     let count = w["staleness"]["max_behind_commits"]
         .as_f64()
         .filter(|v| v.is_finite() && *v >= 0.0)
@@ -454,7 +460,10 @@ pub(crate) fn with_reader(
     Ok(state)
 }
 
-/// Count commits behind the accepted base using the registered Git session.
+/// Keep publication provenance separate from freshness of the checked native tree.
+/// `native_publication` is set only after `published_round` binds the original
+/// report, event, base, source head and merge parents. Local worktrees continue
+/// to measure from their start fork. Both paths retain all history checks.
 #[cfg(not(verus_keep_ghost))]
 pub fn history_distance(
     dev: &str,
@@ -462,6 +471,7 @@ pub fn history_distance(
     fork: &str,
     boundaries: &[String],
     admission: Option<&Value>,
+    native_publication: bool,
     mut query: impl FnMut(Value) -> Result<usize, String>,
 ) -> Result<usize, String> {
     let mut difference = |include: &str, exclude: &str| {
@@ -496,5 +506,6 @@ pub fn history_distance(
     } else {
         dev
     };
-    difference(freshness_base, fork)
+    let freshness_tip = if native_publication { candidate } else { fork };
+    difference(freshness_base, freshness_tip)
 }
